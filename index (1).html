@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Timloyee's Weather via NMC</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#eef2f7; --card:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --brand:#1d6fe0; --brand2:#0ea5e9;
+    --hot:#e23c2f; --cold:#1f6fd0; --rain:#38bdf8;
+    --shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);
+  }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#e8f0fb 0%,var(--bg) 260px,var(--bg) 100%);
+    color:var(--ink);min-height:100vh;padding:0 0 56px;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:0 18px}
+  header{padding:34px 0 18px}
+  header h1{font-size:24px;font-weight:700;letter-spacing:.5px}
+  header .sub{margin-top:8px;font-size:13px;color:var(--muted)}
+  .sub a{color:var(--brand);text-decoration:none}
+
+  .bar{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--shadow);padding:14px 16px;display:flex;flex-wrap:wrap;
+    gap:14px;align-items:center;
+  }
+  .field{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+  select{
+    font:inherit;font-size:14px;color:var(--ink);background:#f8fafc;
+    border:1px solid var(--line);border-radius:9px;padding:8px 30px 8px 12px;
+    min-width:132px;cursor:pointer;appearance:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5'><path d='M6 9l6 6 6-6'/></svg>");
+    background-repeat:no-repeat;background-position:right 10px center;
+  }
+  select:focus{outline:none;border-color:var(--brand2)}
+  button{
+    font:inherit;font-size:14px;cursor:pointer;border:1px solid var(--line);
+    background:#f8fafc;color:var(--ink);border-radius:9px;padding:8px 14px;
+    transition:.15s;
+  }
+  button:hover{border-color:var(--brand2);color:var(--brand)}
+  button:active{transform:translateY(1px)}
+  .refresh{background:var(--brand);border-color:var(--brand);color:#fff}
+  .refresh:hover{background:#1860c6;border-color:#1860c6;color:#fff}
+  .meta{margin-left:auto;font-size:13px;color:var(--muted);text-align:right;line-height:1.5}
+  .meta b{color:var(--ink)}
+
+  .quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .quick button{font-size:13px;padding:6px 12px;border-radius:20px}
+  .quick button.on{background:#e3eefc;border-color:var(--brand2);color:var(--brand)}
+
+  .searchwrap{margin-top:14px}
+  .searchfield{position:relative;max-width:460px}
+  .sico{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--muted);
+    font-size:15px;line-height:1;pointer-events:none}
+  #citySearch{
+    width:100%;font:inherit;font-size:14px;color:var(--ink);
+    padding:11px 14px 11px 38px;border:1px solid var(--line);border-radius:11px;
+    background:var(--card);box-shadow:var(--shadow);
+  }
+  #citySearch:focus{outline:none;border-color:var(--brand2)}
+  .suggest{
+    position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;display:none;
+    background:var(--card);border:1px solid var(--line);border-radius:12px;
+    box-shadow:var(--shadow);max-height:308px;overflow:auto;
+  }
+  .suggest.show{display:block}
+  .suggest button{
+    display:flex;justify-content:space-between;align-items:center;gap:10px;
+    width:100%;text-align:left;border:none;border-radius:0;background:none;
+    border-bottom:1px solid var(--line);padding:10px 14px;
+  }
+  .suggest button:last-child{border-bottom:none}
+  .suggest button:hover,.suggest button.on{background:#f1f7ff;color:var(--brand)}
+  .suggest .pv{color:var(--muted);font-size:12.5px;flex:0 0 auto}
+  .suggest .empty{padding:12px 14px;color:var(--muted);font-size:13px}
+
+  .panel{margin-top:22px}
+  .panel > h2{
+    font-size:16px;font-weight:600;margin-bottom:12px;padding-left:11px;
+    border-left:4px solid var(--brand2);line-height:1;color:#0f172a;
+  }
+  .panel > h2 small{font-weight:400;font-size:12px;color:var(--muted);margin-left:8px}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--shadow);padding:14px 15px;display:flex;flex-direction:column;gap:9px;
+    min-height:104px;
+  }
+  .card .top{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12.5px}
+  .card .ic{width:18px;height:18px;flex:0 0 18px;color:var(--brand2)}
+  .card .v{font-size:20px;font-weight:700;line-height:1.15;letter-spacing:.3px}
+  .card .v.sm{font-size:16px}
+  .card .s{font-size:12px;color:var(--muted);margin-top:auto}
+
+  /* 当前温度横幅（醒目展示） */
+  .hero-temp{
+    position:relative;overflow:hidden;border-radius:16px;
+    padding:18px 22px 20px;margin-bottom:14px;color:#fff;
+    display:flex;align-items:center;gap:24px;flex-wrap:wrap;
+    background:linear-gradient(135deg,#1e3a8a,#2563eb);
+    box-shadow:0 12px 32px rgba(37,99,235,.30);
+    transition:background .5s ease,box-shadow .5s ease;
+  }
+  .hero-temp::after{
+    content:"";position:absolute;right:-46px;top:-56px;width:190px;height:190px;
+    border-radius:50%;background:rgba(255,255,255,.14);pointer-events:none;
+  }
+  .hero-temp::before{
+    content:"";position:absolute;right:38px;bottom:-74px;width:150px;height:150px;
+    border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none;
+  }
+  .ht-cap{font-size:12.5px;letter-spacing:3px;font-weight:500;opacity:.92}
+  .ht-num{
+    font-size:clamp(52px,11vw,86px);font-weight:800;line-height:1;
+    letter-spacing:-1px;margin-top:6px;position:relative;z-index:1;
+  }
+  .ht-num .ht-u{font-size:clamp(18px,3.4vw,27px);font-weight:600;margin-left:4px;opacity:.92;vertical-align:6px}
+  .ht-div{width:1px;align-self:stretch;min-height:76px;background:rgba(255,255,255,.35)}
+  .ht-r{display:flex;flex-direction:column;gap:7px;position:relative;z-index:1}
+  .ht-city{font-size:19px;font-weight:700}
+  .ht-meta{font-size:14px;opacity:.95}
+  .ht-time{font-size:12.5px;opacity:.82}
+  @media(max-width:520px){
+    .ht-div{display:none}
+    .hero-temp{gap:14px;padding:16px 18px 18px}
+  }
+
+  /* 未来七天：长条形列表，一天占据一行 */
+  .wk{display:flex;flex-direction:column;gap:8px}
+  .wk .day{
+    background:var(--card);border:1px solid var(--line);border-radius:12px;
+    box-shadow:var(--shadow);padding:11px 18px;
+    display:flex;align-items:center;gap:16px;
+    transition:.15s;
+  }
+  .wk .day:hover{border-color:#c3d7f2}
+  .wk .day.today{border-color:#bcd7f7;background:linear-gradient(90deg,#f3f8ff,#fff)}
+  .wk .dt{font-size:14.5px;font-weight:600;min-width:112px;flex:none;
+    display:flex;align-items:baseline;gap:9px}
+  .wk .dt span{font-size:12px;color:var(--muted);font-weight:400}
+  .wk .ico{width:34px;height:34px;flex:none}
+  .wk .txt{flex:1;font-size:13.5px;color:#334155;min-width:0}
+  .wk .t{font-size:15px;font-weight:700;flex:none;min-width:104px;text-align:right}
+  .wk .t .hi{color:var(--hot)}
+  .wk .t .lo{color:var(--cold)}
+  .wk .t i{font-style:normal;color:#cbd5e1;font-weight:400;margin:0 3px}
+  @media(max-width:520px){
+    .wk .day{padding:10px 13px;gap:11px}
+    .wk .dt{min-width:auto;flex-direction:column;align-items:flex-start;gap:0}
+    .wk .txt{font-size:12.5px}
+    .wk .t{min-width:auto;font-size:14px}
+  }
+
+  .chartbox{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--shadow);padding:16px 14px 8px;
+  }
+  .lg{display:flex;flex-wrap:wrap;gap:18px;font-size:12.5px;color:var(--muted);padding:0 6px 10px}
+  .lg i{display:inline-block;width:16px;height:0;border-top-width:3px;border-top-style:solid;border-radius:2px;vertical-align:middle;margin-right:6px}
+  .lg .k1 i{border-color:#e23c2f}
+  .lg .k2 i{border-color:#0ea5e9;border-top-style:dashed}
+  .lg .k3 i{width:10px;height:10px;border:none;background:#bae6fd;border-radius:2px}
+  #chart{width:100%;display:block;cursor:crosshair}
+
+  .err{
+    margin-top:16px;background:#fff5f5;border:1px solid #fecaca;color:#b91c1c;
+    border-radius:12px;padding:12px 14px;font-size:13.5px;display:none;
+  }
+  .err.show{display:block}
+  .loading{font-size:13px;color:var(--muted);padding:16px 4px}
+  footer{margin-top:30px;font-size:12px;color:var(--muted);line-height:1.8;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>中央气象台 · 城市天气预报</h1>
+    <p class="sub">数据来源：<a href="https://www.nmc.cn/" target="_blank" rel="noopener">中央气象台 www.nmc.cn</a>　·　选择省份与城市即可查询实时数据</p>
+  </header>
+
+  <section class="bar">
+    <label class="field">省份
+      <select id="provSel"></select>
+    </label>
+    <label class="field">城市
+      <select id="citySel"></select>
+    </label>
+    <button class="refresh" id="refreshBtn">刷新数据</button>
+    <div class="meta" id="meta">正在载入…</div>
+  </section>
+
+  <section class="searchwrap">
+    <div class="searchfield">
+      <span class="sico">&#128269;</span>
+      <input id="citySearch" type="text" placeholder="搜索城市名（如 遂宁），覆盖全国 2500 多个城市" autocomplete="off" spellcheck="false"/>
+      <div id="suggest" class="suggest"></div>
+    </div>
+  </section>
+
+  <section class="quick" id="quick"></section>
+  <div class="err" id="errBox"></div>
+
+  <section class="panel">
+    <h2>实况数据<small id="nowCity"></small></h2>
+    <div class="hero-temp" id="nowHero"><div class="ht-cap">正在载入当前温度…</div></div>
+    <div class="cards" id="nowCards"><div class="loading">正在载入实况数据…</div></div>
+  </section>
+
+  <section class="panel">
+    <h2>未来七天预报<small>温度取自中央气象台预报曲线，四舍五入到整数位</small></h2>
+    <div class="wk" id="weekBox"><div class="loading">正在载入…</div></div>
+  </section>
+
+  <section class="panel">
+    <h2>24 小时实况曲线<small>温度 · 降水量 · 相对湿度　｜　点击曲线任意位置查看该时刻具体数值</small></h2>
+    <div class="chartbox">
+      <div class="lg">
+        <span class="k1"><i></i>温度（℃）</span>
+        <span class="k2"><i></i>相对湿度（%）</span>
+        <span class="k3"><i></i>降水量（mm）</span>
+      </div>
+      <canvas id="chart" height="340"></canvas>
+    </div>
+  </section>
+
+  <footer>
+    数据版权与解释权归中央气象台所有，本页面仅作实时查询与展示。<br/>
+    若某要素未返回或超出有效范围，对应位置显示“—”。
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* ---------------- 基础数据：省份列表 / 常用城市（站号） ---------------- */
+var PROVINCES=[
+  ["ABJ","北京"],["ATJ","天津"],["AHE","河北"],["ASX","山西"],["ANM","内蒙古"],
+  ["ALN","辽宁"],["AJL","吉林"],["AHL","黑龙江"],["ASH","上海"],["AJS","江苏"],
+  ["AZJ","浙江"],["AAH","安徽"],["AFJ","福建"],["AJX","江西"],["ASD","山东"],
+  ["AHA","河南"],["AHB","湖北"],["AHN","湖南"],["AGD","广东"],["AGX","广西"],
+  ["AHI","海南"],["ACQ","重庆"],["ASC","四川"],["AGZ","贵州"],["AYN","云南"],
+  ["AXZ","西藏"],["ASN","陕西"],["AGS","甘肃"],["AQH","青海"],["ANX","宁夏"],
+  ["AXJ","新疆"],["AXG","香港"],["AAM","澳门"],["ATW","台湾"]
+];
+var QUICK=[
+  ["北京","Wqsps","ABJ"],["上海","WwcJd","ASH"],["广州","DwzZf","AGD"],["深圳","AhpEU","AGD"],
+  ["成都","yGYHR","ASC"],["重庆","UkfaS","ACQ"],["遂宁","pcHfo","ASC"]
+];
+/* 全国城市搜索索引：[城市名, 站号, 省份序号(对应上方 PROVINCES 数组)] */
+var CITY_INDEX=[["北京","Wqsps",0],["昌平","niStC",0],["朝阳","MjXfi",0],["大兴","iEilj",0],["房山","sNifH",0],["丰台","WgwUa",0],["海淀","fElIR",0],["怀柔","zWIHa",0],["门头沟","MNFUM",0],["密云","SlmGF",0],["平谷","WKTDr",0],["石景山","TKDWT",0],["顺义","MKoqG",0],["通州","UXDVf",0],["延庆","FzrMk",0],["黑牛城","eAfAu",1],["天津","yqSjH",1],["宝坻","gxHKu",1],["北辰","FeuUa",1],["东丽","GiGuJ",1],["蓟州","eiGrT",1],["津南","luSKF",1],["静海","RvNCI",1],["宁河","mfQUa",1],["塘沽","KKlDi",1],["武清","AAHhS",1],["西青","rerpc",1],["石家庄","uJQqI",2],["保定","FaykR",2],["沧州","mHkdW",2],["承德","oWYwK",2],["邯郸","AwDQd",2],["衡水","Jiheq",2],["廊坊","gXmTp",2],["鹿泉（石家庄）","rlWKm",2],["秦皇岛","SBrmr",2],["任丘","nBdMW",2],["容城","iqimR",2],["唐山","aCRJR",2],["邢台","WgyJx",2],["张家口","AXmqR",2],["安国","vceHS",2],["安平","yeGPa",2],["安新","UujiJ",2],["霸州","kgrJx",2],["柏乡","dVXww",2],["渤海新区黄骅","hIkaB",2],["泊头","pSXjM",2],["曹妃甸","wrjjn",2],["曹妃甸工业区","qXsSz",2],["昌黎","vTGXA",2],["成安","HMSVy",2],["承德县","WYnNt",2],["赤城","yeGWo",2],["崇礼","pOnxu",2],["磁县","vQqbv",2],["大厂","VzbqG",2],["大城","qitbz",2],["大名","ylLRu",2],["定州","EXTBR",2],["东光","BRTol",2],["肥乡","JnWfX",2],["丰南","dLkgL",2],["丰宁","MnxTS",2],["丰润","Aaghn",2],["峰峰","eRyds",2],["抚宁","TAGXi",2],["阜城","lOwCw",2],["阜平","XELos",2],["高碑店","nSuxQ",2],["高阳","QIPjL",2],["高邑","Slmxc",2],["沽源","bsXrE",2],["故城","eRflS",2],["固安","RSzaV",2],["馆陶","cAOkd",2],["广平","fQMyR",2],["广宗","mKRmY",2],["海兴","kqMHD",2],["河间","pWduF",2],["怀安","GKAfR",2],["怀来","TNNEz",2],["黄骅","IPsor",2],["鸡泽","AGkyS",2],["冀州","qllqX",2],["晋州","vGudX",2],["井陉","PxsDy",2],["景县","gMmSA",2],["巨鹿","XXUYp",2],["康保","KcroZ",2],["宽城","aQZks",2],["乐亭","BygfA",2],["临城","tBOjo",2],["临西","quDcn",2],["临漳","iStnu",2],["灵寿","TynGR",2],["隆化","KkHVu",2],["隆尧","CoRNr",2],["卢龙","uszcX",2],["滦南","RlsNU",2],["滦平","gPeaq",2],["滦州","zbjeL",2],["满城","zHLty",2],["孟村","gKfij",2],["南宫","QDdHX",2],["南和","HjWcO",2],["南皮","EtUJU",2],["内丘","tbLfc",2],["宁晋","QwGch",2],["平泉","rhIky",2],["平山","lzuFh",2],["平乡","cOXrB",2],["迁安","qUXcf",2],["迁西","qvzeN",2],["青龙","DlwUH",2],["青县","tspDy",2],["清河","zUBhk",2],["邱县","uEdAG",2],["曲阳","KVJiP",2],["曲周","fAOhd",2],["饶阳","VyOJb",2],["任泽","zkSoL",2],["塞罕坝","AKYNm",2],["三河","qSdEK",2],["沙河","DPtSW",2],["尚义","BukSn",2],["涉县","YueHa",2],["深泽","vGtXb",2],["深州","upNrO",2],["顺平","AFgnu",2],["肃宁","gZrxg",2],["唐县","IIPwa",2],["万全","nXeQi",2],["望都","uvaeY",2],["威县","LzLae",2],["围场","hbBle",2],["蔚县","YbKUt",2],["魏县","JdkhE",2],["文安","TKCta",2],["无极","YGoOp",2],["吴桥","MHgRX",2],["武安","FwHWv",2],["武强","KZDpU",2],["武邑","NiqiA",2],["献县","KCdLb",2],["香河","xWfUk",2],["辛集","HdwIC",2],["新河","YGLDG",2],["新乐","xNnEo",2],["兴隆","qWokG",2],["行唐","rZAWC",2],["雄县","FTACx",2],["徐水","VNsra",2],["宣化","bLxvu",2],["盐山","lqiAy",2],["阳原","daicd",2],["易县","mnilQ",2],["永年","bJQcD",2],["永清","DaCoA",2],["玉田","SHtYc",2],["元氏","XHFGV",2],["赞皇","mEbhg",2],["枣强","PZHKx",2],["张北","Ykfmn",2],["赵县","yXSFQ",2],["正定","sENtA",2],["遵化","Bcxig",2],["藁城","BMDXb",2],["涞源","ZdmWW",2],["涿鹿","oqgGH",2],["涿州","BGCup",2],["栾城","vPoEm",2],["蠡县","yYUQU",2],["太原","jmHMK",3],["长治","dwSMC",3],["大同","VZgct",3],["晋城","VKljS",3],["黎城","rDABI",3],["离石","lOfKI",3],["临汾","nhsiM",3],["吕梁","EQQRH",3],["平遥","ShbMD",3],["上党","FkfwN",3],["朔州","OtlfP",3],["文水","NFJlP",3],["五台山","sxucp",3],["忻府","lkWYa",3],["忻州","twMEQ",3],["阳泉","rwUnO",3],["运城","AupnI",3],["安泽","KSSLi",3],["保德","JXVvw",3],["长子","Siujx",3],["大宁","ekOlr",3],["代县","atrjZ",3],["定襄","NkWQP",3],["繁峙","OTNAe",3],["方山","zAYzL",3],["汾西","ZqAPc",3],["汾阳","SsPhi",3],["浮山","MYXsS",3],["高平","RJOci",3],["古交","ZCnNp",3],["古县","FCrZy",3],["广灵","pbxDH",3],["和顺","tOgRV",3],["河津","oblOm",3],["河曲","HvYyw",3],["洪洞","mwSUY",3],["侯马","ZGhqJ",3],["壶关","kCXTL",3],["怀仁","Ggdzs",3],["浑源","uWhuB",3],["霍州","DiJSX",3],["吉县","AFVkU",3],["尖草坪","ANMfd",3],["交城","HHUAJ",3],["交口","RAxFj",3],["介休","KqHyx",3],["晋中","ovSsu",3],["静乐","KcsUl",3],["临县","bAyTQ",3],["临猗","hGfmL",3],["灵丘","cyeJN",3],["灵石","sGCZR",3],["陵川","EeGzR",3],["柳林","aKlRm",3],["娄烦","TxZCB",3],["潞城","yGPnj",3],["宁武","CRNDj",3],["偏关","ygqJc",3],["平定","DFvwn",3],["平鲁","oJway",3],["平陆","PFPpH",3],["平顺","jWYMB",3],["蒲县","mxfxi",3],["祁县","gBnmM",3],["沁水","hvopq",3],["沁县","MizAK",3],["沁源","UEqUT",3],["清徐","tIwCB",3],["曲沃","OYMED",3],["山阴","KXQMd",3],["神池","tBsIw",3],["石楼","CEGWS",3],["寿阳","FlXtf",3],["太谷","kfLqv",3],["天镇","qtSfk",3],["屯留","IUDAF",3],["万荣","lSPZr",3],["闻喜","lWKfw",3],["武乡","zJdqY",3],["五台","AMKDZ",3],["五寨","vMDNU",3],["昔阳","ThJbh",3],["夏县","LetlZ",3],["襄汾","ZlvFx",3],["襄垣","WDsDq",3],["乡宁","fwMED",3],["小店","hGDQB",3],["孝义","VtRVI",3],["新绛","wHrOw",3],["兴县","RBGVZ",3],["阳城","twIgf",3],["阳高","jLWui",3],["阳曲","JOoEL",3],["翼城","VXrqE",3],["应县","LVEDc",3],["永和","Xmsxf",3],["永济","QGpNZ",3],["右玉","cXBlU",3],["盂县","YZvdq",3],["榆次","CKjmA",3],["榆社","mQwJl",3],["垣曲","HbPQe",3],["原平","ENVfK",3],["云州","eLCyB",3],["泽州","mdQwN",3],["中阳","QOTQG",3],["左权","VFmuE",3],["左云","bkbPS",3],["隰县","WVCsi",3],["芮城","reeTF",3],["岚县","Prpqh",3],["岢岚","ucItd",3],["绛县","JpoNT",3],["稷山","FJUIg",3],["呼和浩特","IlyWx",4],["阿拉善盟","foHBa",4],["阿拉善右旗","SfktK",4],["阿拉善左旗","ijwRt",4],["巴林右旗","tUiFh",4],["巴彦淖尔","TBQLP",4],["包头","wzspS",4],["赤峰","yiSxk",4],["东胜","RPPfG",4],["鄂尔多斯","cSBaZ",4],["二连浩特","OJrdF",4],["海拉尔","ZnVfr",4],["呼伦贝尔","YUznP",4],["集宁","pZpJB",4],["临河","lqHEq",4],["通辽","LUAqU",4],["乌海","HfJln",4],["乌兰察布","MwkIG",4],["乌兰浩特","UbrmG",4],["锡林郭勒","euSxF",4],["锡林浩特","ipFRY",4],["兴安盟","wfaiF",4],["阿巴嘎旗","JokSy",4],["阿尔山","dfCWY",4],["阿鲁科尔沁旗","FQZtL",4],["阿荣旗","cYTae",4],["敖汉旗","luTCQ",4],["八里罕","ATOFT",4],["巴林左旗","ekOdZ",4],["巴雅尔吐胡硕","qTuUm",4],["巴彦诺日公","wutxB",4],["白云鄂博","tPIAd",4],["宝国吐","QUgIO",4],["博克图","qRnkd",4],["察哈尔右翼前旗","KLonh",4],["察右后旗","kCGgC",4],["察右中旗","bmgqt",4],["陈巴尔虎旗","RLQwC",4],["达尔罕茂明安联合旗","kcVBl",4],["达拉特旗","GQBuT",4],["大佘太","yIiHA",4],["东乌珠穆沁旗","oxWik",4],["多伦","AinEl",4],["额尔古纳","KXNSC",4],["额济纳旗","Tskoj",4],["鄂伦春自治旗","xSEoe",4],["鄂托克旗","EoybG",4],["鄂托克前旗","fyQnv",4],["鄂温克族自治旗","fsMrH",4],["丰镇","uGHht",4],["富河","icsSH",4],["岗子","pGWDF",4],["高力板","KgMGe",4],["根河","VRnKw",4],["固阳","WyJDB",4],["拐子湖","voiPf",4],["海力素","JwQIK",4],["杭锦后旗","nxQJT",4],["杭锦旗","SycQs",4],["和林格尔县","zubiG",4],["河南","jNnwV",4],["胡尔勒","yvgzq",4],["化德","wsLwr",4],["霍林郭勒","NyoHN",4],["吉兰泰","IQilY",4],["喀喇沁旗","FDRnn",4],["开鲁","EXBSC",4],["康巴什体育中心","kHoWx",4],["科尔沁右翼中旗","ruoKn",4],["科左后旗","dYsXY",4],["科左中旗","ZBZEe",4],["克什克腾旗","bZqhw",4],["库伦旗","ldsso",4],["凉城","uZabW",4],["林西","pVsnu",4],["孪井滩","LRYsR",4],["满都拉","VOxXA",4],["满洲里","lpQez",4],["莫力达瓦达斡尔族自治旗","EDzaW",4],["那仁宝力格","prTEI",4],["奈曼旗","iBrpm",4],["宁城","PgPDX",4],["青龙山","dKioY",4],["清水河","kdzjw",4],["赛罕","cTjEd",4],["商都","gBnSb",4],["舍伯吐","EMAsi",4],["四子王旗","rWZNd",4],["苏尼特右旗","TkuWv",4],["苏尼特左旗","vHEXp",4],["索伦","rAVUr",4],["太仆寺旗","ckJon",4],["突泉","jreCm",4],["图里河","aJvlD",4],["土默特右旗","vzhvA",4],["土默特左旗","XSgaX",4],["托克托","PKpIA",4],["翁牛特旗","GVRzp",4],["乌拉盖","WFTLX",4],["乌拉特后旗","EbPeZ",4],["乌拉特前旗","qxqVQ",4],["乌拉特中旗","BdifC",4],["乌审旗","KhrDm",4],["乌审召","jNLyR",4],["乌斯太","AmXjG",4],["武川","LDamn",4],["五原","mWFOR",4],["西乌珠穆沁旗","celHs",4],["希拉穆仁","cixAo",4],["镶黄旗","OWEcY",4],["小二沟","hYgyL",4],["新巴尔虎右旗","GVqqU",4],["新巴尔虎左旗","HEXvi",4],["兴和","BtVpC",4],["牙克石","Djmsc",4],["雅布赖","PHwZB",4],["伊和乌素","QDdlB",4],["伊金霍洛旗","bavSd",4],["扎兰屯","SkEfQ",4],["扎鲁特旗","KhOia",4],["扎赉特旗","XPlcN",4],["正蓝旗","cxbVU",4],["正镶白旗","LxGsx",4],["朱日和","HdUca",4],["准格尔旗","mrfbj",4],["卓资","BQQKj",4],["磴口","CaZRE",4],["沈阳","xasvS",5],["鞍山","TopGN",5],["本溪","fZXDt",5],["朝阳","SSCPq",5],["大连","nGPyb",5],["丹东","DlvsN",5],["调兵山","gKLKO",5],["阜新","uxzEA",5],["葫芦岛","NIFaR",5],["锦州","LgDdn",5],["连山区","Qiolo",5],["辽阳","kgqfX",5],["盘山","cXRsH",5],["铁岭","WDQHL",5],["瓦房店","IxHPA",5],["新宾","CDFHM",5],["营口","veIOe",5],["北票","UkMeR",5],["北镇","OMHFX",5],["本溪县","NJVFd",5],["昌图","BZlSQ",5],["长海","KKlGS",5],["大石桥","oCPAd",5],["大洼","bHIoG",5],["灯塔","rtLUT",5],["东港","TDsJF",5],["法库","qNemb",5],["凤城","ORxzx",5],["抚顺","shhKE",5],["盖州","iTeZl",5],["海城","FEiUD",5],["黑山","sNHAg",5],["桓仁","YFYje",5],["建昌","gkBIR",5],["建平","SNUdT",5],["金州","ztLuW",5],["喀左","syxYZ",5],["开原","TlVpC",5],["康平","BNXKe",5],["宽甸","NevSD",5],["辽阳县","UGdju",5],["辽中","cssdK",5],["凌海","vdydi",5],["凌源","fSStg",5],["旅顺","CfIAL",5],["盘锦","ooWvQ",5],["普兰店","PPJcn",5],["清原","TAkZv",5],["绥中","YFjmk",5],["台安","pLCPo",5],["西丰","arJtC",5],["新民","eIJxg",5],["兴城","YItXH",5],["熊岳","ntTRe",5],["义县","VXqUh",5],["章党","TgxoR",5],["彰武","NfXsS",5],["庄河","RByQD",5],["岫岩","FzPMK",5],["长春","mxFBj",6],["白城","ktvDN",6],["白山","nFNOH",6],["吉林城郊","bQxQX",6],["吉林乌拉","oQKCU",6],["集安","qTfcE",6],["辽源","pSYcD",6],["梅河口","aEizR",6],["四平","UIlgs",6],["松原","jJpzl",6],["通化","LaBrf",6],["延边","QHZhm",6],["延吉","SgNIn",6],["珲春","svLkX",6],["桦甸","Eanln",6],["安图","sKOvI",6],["长白","rZsMv",6],["长岭","oLJTA",6],["大安","yHPvq",6],["德惠","biKXr",6],["东丰","yGbVo",6],["东岗","VVKCO",6],["敦化","ZgUQB",6],["二道","jeQFa",6],["扶余","PHfqQ",6],["抚松","HRRIh",6],["公主岭","OHlxo",6],["和龙","VEYqP",6],["辉南","pzlTe",6],["靖宇","MZJvo",6],["九台","NSawy",6],["梨树","rtLqz",6],["临江","YSNnc",6],["柳河","nBBbT",6],["龙井","YIufU",6],["农安","wTAnf",6],["磐石","vIHTg",6],["乾安","xUMET",6],["前郭","JWcDH",6],["舒兰","vGcsn",6],["双辽","ZAyGR",6],["双阳","DPsgS",6],["通化县","bVSUm",6],["通榆","cdzFO",6],["图们","hulhW",6],["汪清","DuMLb",6],["伊通","HHeks",6],["永吉","ysQUB",6],["榆树","pOntg",6],["镇赉","fboAj",6],["洮南","YWjdQ",6],["蛟河","BneiY",6],["哈尔滨","pzXOG",7],["爱辉","pmtBg",7],["北林（绥化）","gSmNE",7],["勃利","HeDuS",7],["大庆","uLCaf",7],["大兴安岭","HIKCZ",7],["杜尔伯特","exRbg",7],["甘南","sjFeU",7],["鹤岗","pQrYF",7],["黑河","xggDD",7],["鸡西","tsmWc",7],["佳木斯","IwveF",7],["加格达奇","bzkiu",7],["漠河","JRtnt",7],["牡丹江","WhkSY",7],["七台河","olTln",7],["齐齐哈尔","pMfJu",7],["双鸭山","xYzrU",7],["绥芬河","PtgOS",7],["绥化","ccdEO",7],["伊春","BAQLD",7],["阿城","xQbWX",7],["安达","NNObw",7],["巴彦","pWcDo",7],["拜泉","lNOID",7],["宝清","YjqxY",7],["北安","FUBSc",7],["宾县","yiPrH",7],["东宁","tALrP",7],["方正","pIYbE",7],["丰林","hhuDQ",7],["抚远","DVtZN",7],["富锦","klLFj",7],["富裕","dpauo",7],["海林","mbyFX",7],["海伦","NTbXS",7],["呼兰","wqBvY",7],["呼玛","mgshy",7],["呼中","UYVbv",7],["虎林","rhGIi",7],["鸡东","NFjTg",7],["集贤","KwYPC",7],["嘉荫","YNpgg",7],["克东","itNzm",7],["克山","CbmDS",7],["兰西","cGaLJ",7],["林甸","gleUW",7],["林口","CfgiH",7],["龙江","nIDJi",7],["萝北","PWpUL",7],["密山","yqikp",7],["明水","KiOjO",7],["木兰","SZwbc",7],["穆棱","ztosr",7],["嫩江","vbooM",7],["宁安","ieErV",7],["青冈","vIgUg",7],["庆安","yTeZo",7],["饶河","wFzHQ",7],["尚志","JAcDZ",7],["双城","eXUdr",7],["绥滨","SJgvR",7],["绥棱","yDfoU",7],["孙吴","mmcxS",7],["塔河","CDeOK",7],["泰来","xcfkz",7],["汤旺","ZGvkf",7],["汤原","vroJw",7],["铁力","ADOZr",7],["通河","psRwx",7],["同江","qrZkO",7],["望奎","sLrQJ",7],["五常","wDTbt",7],["五大连池","hkmNX",7],["新林","HbMIl",7],["逊克","mWSYM",7],["延寿","pvnEo",7],["依安","bsEJz",7],["依兰","dmjQR",7],["友谊","uxvdb",7],["肇东","Ksney",7],["肇源","aurwd",7],["肇州","Yopij",7],["讷河","ASmKv",7],["桦川","DOodT",7],["桦南","jLgCL",7],["上海","WwcJd",8],["徐家汇","bwUMl",8],["宝山","QtPRO",8],["崇明","fndTJ",8],["奉贤","BOoen",8],["嘉定","HZYrL",8],["金山","XJLoP",8],["浦东","atcMf",8],["青浦","xZqWL",8],["松江","FkyWg",8],["闵行","ttcsH",8],["南京","CxOWZ",9],["常州","bmyrb",9],["东台","OYMXg",9],["赣榆","tPkeh",9],["高邮","DRlfC",9],["淮安","DXKse",9],["连云港","HPnPL",9],["南通","VHAmf",9],["苏州","lqYjK",9],["宿迁","jVxXh",9],["泰州","kQswL",9],["无锡","fvlMy",9],["徐州","bWGZQ",9],["盐城","bUGRK",9],["盐都","XABKt",9],["扬州","lDhJo",9],["镇江","xKfDh",9],["盱眙","HQORe",9],["宝应","ojvBC",9],["滨海","Yjdlm",9],["常熟","ZZNyr",9],["大丰","ZAxsG",9],["丹阳","tCUFF",9],["东海","fiwPx",9],["丰县","WUcbj",9],["阜宁","AnpOV",9],["高淳","nihEu",9],["灌南","ChsOC",9],["灌云","SQNaH",9],["海安","EImCv",9],["海门","OJsnx",9],["洪泽","sZMPB",9],["淮安","wVmjo",9],["淮阴","QNRHc",9],["建湖","KjVdj",9],["姜堰","GNnVR",9],["江都","KZXUZ",9],["江宁","Dfezs",9],["江阴","aBsDt",9],["金湖","LhZvh",9],["金坛区","aZxdI",9],["靖江","qgNae",9],["句容","HzWJm",9],["昆山","OxFhx",9],["涟水","ktyzF",9],["六合","veJzt",9],["沛县","HQOOW",9],["浦口","ssDyH",9],["启东","omKcH",9],["如东","EseOS",9],["如皋","UWfDb",9],["射阳","ezmfH",9],["泰兴","pzmbN",9],["太仓","ZOrBB",9],["通州","EvnXS",9],["吴江","Oimbc",9],["响水","ZQVMR",9],["新沂","hDLrj",9],["兴化","fzEWw",9],["扬中","KwLGW",9],["仪征","KcQmD",9],["宜兴","AGnXn",9],["张家港","ZGGdV",9],["邳州","EizdM",9],["沭阳","UBFXu",9],["泗洪","wKIff",9],["泗阳","wtsbS",9],["溧水","gRnAT",9],["溧阳","SOYVx",9],["睢宁","tdTgS",9],["杭州","HIieJ",10],["定海（舟山）","MbBco",10],["洞头","VNwVr",10],["嘉兴","pxfeS",10],["金华","QMNma",10],["景宁","uqdix",10],["柯桥","VzTiT",10],["丽水","nEoHv",10],["莲都（丽水）","DYqLs",10],["临安","rPweL",10],["临海","hQdlP",10],["临平","uymCz",10],["宁波","XjZpe",10],["宁海","leUlH",10],["磐安","QxmlB",10],["平湖","TJTpA",10],["绍兴","gxbHp",10],["松阳","kGfEH",10],["温州","qgMmM",10],["镇海","VdwKZ",10],["舟山","KElec",10],["鄞州（宁波）","TNaZf",10],["嵊州","nySsV",10],["衢州","ydEbu",10],["安吉","qytam",10],["北仑","fTHFh",10],["苍南","GvzGe",10],["常山","PbRMS",10],["长兴","nhdEv",10],["淳安","DUufR",10],["慈溪","LlhKr",10],["德清","FVPPn",10],["东阳","IdQKQ",10],["奉化","fBeVR",10],["富阳","fCxxp",10],["海宁","KqlbA",10],["海曙","icFyg",10],["海盐","Guoip",10],["湖州","quMLV",10],["黄岩","ScBYE",10],["嘉善","UvOFB",10],["建德","UVshw",10],["江北","sFzyX",10],["江山","GJsUv",10],["椒江（台州）","hqPdG",10],["开化","JZNGR",10],["兰溪","qgpLh",10],["乐清","XIkhp",10],["龙港","ibexn",10],["龙泉","IFYzG",10],["龙游","JrShZ",10],["路桥","HDqqP",10],["南浔","mWMSb",10],["平阳","mAnvB",10],["普陀","Dcmkn",10],["浦江","jNOUm",10],["钱塘","wtWUe",10],["青田","BErcS",10],["庆元","eAFNK",10],["瑞安","IqWUf",10],["三门","hsEmE",10],["上虞","lMqkK",10],["遂昌","vVqWU",10],["台州","zWIte",10],["泰顺","ojdNE",10],["天台","vhvOJ",10],["桐庐","psguG",10],["桐乡","rPEAy",10],["温岭","IgYwQ",10],["文成","cGBmo",10],["武义","qoVEV",10],["仙居","JhVpH",10],["象山","GgJvu",10],["萧山","wdcXE",10],["新昌","CNewz",10],["义乌","Izail",10],["永嘉","ewupG",10],["永康","VXcDE",10],["余杭","cMJhE",10],["余姚","oOdwb",10],["玉环","DoUMx",10],["云和","ywpHz",10],["诸暨","gfWSV",10],["岱山","uURZs",10],["嵊泗","hyYAy",10],["衢江","hhLOl",10],["缙云","ZESZU",10],["合肥","xqcji",11],["安庆","bIpli",11],["蚌埠","xEdTH",11],["巢湖","ynBxA",11],["池州","XbuHL",11],["滁州","aqZIQ",11],["阜阳","JcXXt",11],["淮北","npJUD",11],["淮南","DUBio",11],["六安","RLVWB",11],["马鞍山","cdzPY",11],["宿州","KZzYj",11],["铜陵","VAMvd",11],["屯溪","wnqTm",11],["芜湖","YCdBx",11],["宣城","hhgTF",11],["亳州","bjqNC",11],["长丰","lUGWB",11],["当涂","MXyIw",11],["定远","cSxfG",11],["东至","ZwTQM",11],["繁昌","SIWeY",11],["肥东","JeocZ",11],["肥西","tdDBE",11],["凤台","qzDwS",11],["凤阳","bESbg",11],["阜南","bHKhs",11],["固镇","oCQkR",11],["广德","wyOSJ",11],["含山","nsdcQ",11],["和县","vulFs",11],["怀宁","pomgE",11],["怀远","HxrdW",11],["黄山","dFIpc",11],["黄山区","JsxkK",11],["霍邱","eqtJL",11],["霍山","HMeMG",11],["绩溪","Zvalw",11],["界首","karbd",11],["金寨","NjfSe",11],["九华山","eppay",11],["来安","DLYqz",11],["郎溪","sImJG",11],["利辛","TnLlA",11],["临泉","wlkiF",11],["灵璧","GPbvs",11],["庐江","MmSaS",11],["蒙城","WfvcH",11],["明光","eHJSl",11],["南陵","sWTiK",11],["宁国","uqTaZ",11],["祁门","sVPho",11],["潜山","KivFP",11],["青阳","tccCZ",11],["全椒","sYIjP",11],["石台","QuuWK",11],["寿县","swcHe",11],["舒城","VFMGg",11],["宿松","iScpT",11],["太和","ddRJw",11],["太湖","tMAAb",11],["天长","VHRnN",11],["桐城","tRaOy",11],["湾沚","ELCFX",11],["望江","kABhv",11],["涡阳","VjERZ",11],["无为","jOsaC",11],["五河","wtsbO",11],["萧县","CKmzv",11],["休宁","QEyyv",11],["岳西","GbhPZ",11],["泗县","CtvRL",11],["泾县","FqHCb",11],["濉溪","sCZni",11],["枞阳","KbOON",11],["歙县","dkFXw",11],["旌德","OcJPm",11],["砀山","Slnbc",11],["颍上","AUgGn",11],["黟县","UlADo",11],["福州","djeOy",12],["钓鱼岛","TPFDQ",12],["建阳","UXGUr",12],["晋江","QNUEf",12],["龙岩","AVWuS",12],["南平","CGyTI",12],["宁德","uKfig",12],["莆田","XbBQN",12],["浦城","lTvde",12],["三明","CZiRH",12],["石狮","IwCHq",12],["厦门","gDCDS",12],["漳州","SCyJf",12],["安溪","hREeH",12],["长乐","dCAXE",12],["长泰","BILCs",12],["长汀","VDGUO",12],["崇武","qFozG",12],["大田","vYGga",12],["德化","MKbSW",12],["东山","uDfFU",12],["福安","JNJhg",12],["福鼎","DmjbL",12],["福清","OJcaE",12],["古田","nMfDD",12],["光泽","mdLfz",12],["华安","OopEB",12],["建宁","bFxyH",12],["建瓯","xQVDJ",12],["将乐","ebxsQ",12],["连城","AFZJN",12],["连江","aOgsa",12],["龙海","icAJc",12],["罗源","JZMnV",12],["闽侯","mvsaF",12],["闽清","ohLcD",12],["明溪","WYpkx",12],["南安","njGuO",12],["南靖","JTMBG",12],["宁化","PJKtl",12],["平和","BFRzc",12],["平潭","aZFOr",12],["屏南","hdkzx",12],["清流","AViZE",12],["泉州","MGECZ",12],["沙县","FqHOP",12],["上杭","mszvd",12],["邵武","QtQEY",12],["寿宁","qMckX",12],["顺昌","znMcP",12],["松溪","SXdgJ",12],["泰宁","AAJZf",12],["同安","lvXIl",12],["武平","eimDh",12],["武夷山","zbKCn",12],["霞浦","ZQgRD",12],["仙游","iHCBC",12],["秀屿","vNifC",12],["延平","cuHtX",12],["永安","LdOYj",12],["永春","qBtpj",12],["永定","XmdVI",12],["永泰","zgkOw",12],["尤溪","jPeuC",12],["云霄","CSeyS",12],["漳平","LayTz",12],["漳浦","qVMDu",12],["政和","lztqa",12],["周宁","vSWUe",12],["诏安","EXzXq",12],["柘荣","GSJpN",12],["南昌","JmxCz",13],["柴桑","wJyOW",13],["浮梁","QLKkM",13],["抚州","toCHD",13],["赣县（赣州）","eNmid",13],["赣州","uBtqa",13],["广昌","gTbyP",13],["贵溪","uYodl",13],["吉安","riQqz",13],["吉安县","ryNCI",13],["景德镇","DriXU",13],["九江","kVOgS",13],["临川","Zvsga",13],["芦溪","eclSD",13],["庐山","PCWyN",13],["萍乡","yBDJf",13],["上栗","YXrtQ",13],["上饶","KpYAB",13],["新余","IzuqH",13],["宜春","OqvoJ",13],["鹰潭","UWvkt",13],["渝水","uvdbB",13],["玉山","eldrT",13],["安福","AQXam",13],["安义","OebEp",13],["安远","zQIQZ",13],["崇仁","GVeYC",13],["崇义","OKwKn",13],["大余","scXAG",13],["德安","NtswH",13],["德兴","ObzWw",13],["定南","VanHB",13],["东乡","hCKCS",13],["都昌","lFKRv",13],["分宜","YjVGY",13],["丰城","GEceX",13],["奉新","ElOyt",13],["高安","ZAypU",13],["共青城","elBmT",13],["广丰区","idTyI",13],["广信","dYuCN",13],["横峰","JfPmD",13],["湖口","gFkXT",13],["会昌","FxLbx",13],["吉水","xtlYj",13],["金溪","IxliU",13],["进贤","CBQqX",13],["井冈山","cIZPM",13],["靖安","agoIZ",13],["乐安","QPXTo",13],["乐平","LvdkW",13],["黎川","clOYT",13],["莲花","aBbtI",13],["龙南","RwBam",13],["庐山市","UTmcf",13],["拿山","pUPQO",13],["南昌县","Pohqy",13],["南城","rusOd",13],["南丰","XcDmx",13],["南康","xbhYg",13],["宁都","OXlgc",13],["彭泽","IWKEq",13],["铅山","zGnNC",13],["全南","eXkQd",13],["瑞昌","qjEqY",13],["瑞金","OPvLw",13],["三清山","fzyRB",13],["上高","TnqCJ",13],["上犹","OEtxs",13],["石城","AwiTJ",13],["遂川","MaPOv",13],["泰和","BKtiM",13],["铜鼓","SbQfM",13],["万安","gVGRT",13],["万年","Eploe",13],["万载","SbshZ",13],["武宁","gEVup",13],["峡江","pMHJc",13],["新干","QnqKe",13],["新建","WQiHO",13],["信丰","FaYju",13],["兴国","SNxjz",13],["修水","kmdsU",13],["寻乌","dwZOf",13],["宜丰","lpFTY",13],["宜黄","RQClf",13],["永丰","LZRYi",13],["永新","CsrsV",13],["永修","XSWiI",13],["于都","yIXbd",13],["余干","QIvAP",13],["余江","vKOSS",13],["樟树","HWaon",13],["资溪","rmkXW",13],["鄱阳","eoKxa",13],["弋阳","SSTjQ",13],["婺源","QgJYN",13],["济南","VITKz",14],["滨州","penbZ",14],["德州","polCM",14],["东营","CHtLx",14],["菏泽","MGAnB",14],["济宁","Jmcsg",14],["莱芜","KNtvj",14],["聊城","XXeBL",14],["临沂","aGpFP",14],["青岛","Jrsbf",14],["日照","GoJQw",14],["泰安","zUeIF",14],["威海","KeEOQ",14],["潍坊","hQrpa",14],["烟台","qRqdU",14],["枣庄","rXLkZ",14],["淄博","BGfNv",14],["安丘","pBWdT",14],["博山","cXuJU",14],["博兴","ssdvr",14],["曹县","zyMgt",14],["昌乐","HyQcY",14],["昌邑","RbeQd",14],["长岛","OxxPJ",14],["长清","wpvMw",14],["成山头","oFjTZ",14],["成武","fvIrZ",14],["单县","exVbY",14],["定陶","lvUtm",14],["东阿","LGYXk",14],["东明","bxfmq",14],["东平","RjKIP",14],["肥城","totaD",14],["费县","lIbva",14],["福山","xRWQS",14],["高密","UOmID",14],["高青","rOruH",14],["高唐","tOfjr",14],["冠县","bxVRB",14],["广饶","sbuIu",14],["海阳","JnxWr",14],["河口","woPhx",14],["桓台","dZBBz",14],["黄岛","KlJLj",14],["惠民","jiJzG",14],["即墨","qtBFp",14],["济阳","pGgRb",14],["嘉祥","QeBBO",14],["胶州","QZdFI",14],["金乡","yMtZS",14],["巨野","vcePU",14],["垦利","JdGrX",14],["莱西","TFySn",14],["莱阳","qTVLu",14],["莱州","CxoVZ",14],["兰陵","ktWtX",14],["乐陵","HwJwn",14],["利津","sxcfS",14],["梁山","XjiXe",14],["临清","TZrqQ",14],["临邑","OAUlG",14],["临淄","EfLlJ",14],["临沭","JkOIC",14],["临朐","jUPiO",14],["陵城","egBEZ",14],["龙口","hzXej",14],["蒙阴","FEzHg",14],["牟平","SvXef",14],["宁津","jHmKo",14],["宁阳","XwLyl",14],["蓬莱","olEzI",14],["平度","LNoOo",14],["平邑","WxWXe",14],["平阴","CGpgS",14],["平原","aIdOj",14],["栖霞","OXjTR",14],["齐河","nejXA",14],["青州","OxxJw",14],["庆云","UhSnJ",14],["曲阜","IzpcI",14],["荣成","UkLVz",14],["乳山","yTEhW",14],["商河","lirNX",14],["石岛","tQKIy",14],["寿光","QaFTJ",14],["台儿庄","BqsRd",14],["微山","KpFlL",14],["文登","hfNKh",14],["无棣","AJubD",14],["武城","tUgxh",14],["五莲","xpnot",14],["夏津","uEdGj",14],["新泰","iTSlT",14],["薛城","fDkIG",14],["阳谷","QlEwu",14],["阳信","TkSAp",14],["沂南","zlfuA",14],["沂水","mxDTK",14],["沂源","EOZlC",14],["鱼台","OSlCB",14],["禹城","TGZZO",14],["沾化","Aesmb",14],["章丘","vnSqi",14],["招远","xwQxT",14],["周村","yuEhv",14],["诸城","QOccb",14],["淄川","kigWn",14],["邹城","oOSNx",14],["邹平","CjTiK",14],["兖州","MCzGo",14],["郓城","tisSF",14],["郯城","dWnMY",14],["鄄城","XjGVI",14],["茌平","JuJJS",14],["莒南","Daeda",14],["莒县","qovBP",14],["莘县","WsywS",14],["峄城","Jchqy",14],["崂山","KtsaK",14],["汶上","bkOgY",14],["泗水","hCYEk",14],["滕州","rTNhe",14],["郑州","YVItN",15],["安阳","hNkdK",15],["川汇区（周口）","lZXKF",15],["航空港区","Whdkz",15],["鹤壁","NYclC",15],["济源","TJdvk",15],["焦作","ubXHV",15],["开封","swtij",15],["南阳","vRweN",15],["平顶山","nRecJ",15],["三门峡","TjcXC",15],["商丘","aMsMR",15],["新乡","VLpOH",15],["信阳","hdKHW",15],["许昌","ZzMTA",15],["周口","URskB",15],["驻马店","ZmGSj",15],["潢川","wTUBX",15],["漯河","lncFZ",15],["濮阳","XbbBI",15],["宝丰","nAcuJ",15],["博爱","DInuO",15],["长葛","sHlBF",15],["长垣","tvhjZ",15],["郸城","uRklp",15],["登封","QjeZO",15],["邓州","ALlGb",15],["范县","pGxSD",15],["方城","NPIhR",15],["封丘","OdLdM",15],["扶沟","Emcgf",15],["巩义","yrsPS",15],["固始","liQnS",15],["光山","sPsZI",15],["滑县","RMGln",15],["淮滨","pQUOE",15],["淮阳","QHPrZ",15],["辉县","cXwCS",15],["获嘉","ipyYK",15],["浚县","mlucC",15],["兰考","yCGbN",15],["林州","LvRhA",15],["临颍","iTyXp",15],["灵宝","mAGsj",15],["卢氏","HzXJK",15],["鲁山","HcTiH",15],["鹿邑","BNljK",15],["罗山","rhndw",15],["洛宁","HaOBO",15],["洛阳","rYaxY",15],["孟津（洛阳）","lIgVp",15],["孟州","aeWfC",15],["泌阳","ftgII",15],["民权","UtHHs",15],["南乐","iJyTs",15],["南召","XQbzt",15],["内黄","XHxri",15],["内乡","RWzAc",15],["宁陵","lAMXm",15],["平舆","XdjmX",15],["沁阳","OAiAk",15],["清丰","pRxQj",15],["确山","UCliM",15],["汝南","vvNHi",15],["汝阳","onqmI",15],["汝州","hIncZ",15],["商城","iDXIG",15],["商水","PojMH",15],["上蔡","aBcFs",15],["社旗","oOUuS",15],["沈丘","AWlje",15],["遂平","hsyZH",15],["台前","gpsQp",15],["太康","zEzeT",15],["汤阴","mBYhC",15],["唐河","jQYDK",15],["通许","iSvVf",15],["桐柏","WbHnL",15],["尉氏","VUIVN",15],["卫辉","JrcpD",15],["温县","xfBpE",15],["武陟","koXUe",15],["舞钢","tIiAe",15],["舞阳","aRquF",15],["西华","GBJUE",15],["西平","cAtmW",15],["西峡","rzsUT",15],["息县","tSCUn",15],["夏邑","LoNcn",15],["襄城","MyGEg",15],["项城","VjWQe",15],["新安","vMxzb",15],["新蔡","ORIbm",15],["新密","LoaLx",15],["新县","BpKzd",15],["新野","UcjEf",15],["新郑","kpoPZ",15],["修武","zOAjR",15],["延津","sthkk",15],["叶县","wJjGK",15],["伊川","HbtHa",15],["宜阳","zNQnV",15],["义马","XCMPM",15],["永城","SMuXc",15],["虞城","wUEuZ",15],["禹州","HFqwM",15],["原阳","ccwBF",15],["镇平","MqOfh",15],["正阳","uiooJ",15],["中牟","KMtvV",15],["偃师","CwmVv",15],["郏县","hAfgu",15],["鄢陵","NbMuX",15],["荥阳","JAxZP",15],["嵩县","WKgrt",15],["淇县","TbHws",15],["淅川","iamyl",15],["渑池","XfOYq",15],["杞县","tCUkl",15],["柘城","VvHGN",15],["栾川","mcJvP",15],["睢县","XMgFC",15],["武汉","bSpCz",16],["鄂州","Agzls",16],["恩施","zKHUp",16],["黄冈","sWCpi",16],["黄石","MTZwr",16],["荆门","vGwSN",16],["荆州","xBZlA",16],["麻城","NcQaQ",16],["潜江","MKtOV",16],["神农架","liRVu",16],["十堰","BREJr",16],["随州","VHSxv",16],["天门","WxkfH",16],["仙桃","vAcxm",16],["咸宁","BokVQ",16],["襄阳","fTXja",16],["孝感","CQLZw",16],["宜昌","ekVpr",16],["宜城","WAkbT",16],["枣阳","uGloJ",16],["安陆","RMZis",16],["巴东","zJfzY",16],["保康","oqWyH",16],["蔡甸","lfZTF",16],["长阳","uAZAP",16],["赤壁","KTWwX",16],["崇阳","fYXOt",16],["大悟","bmINw",16],["大冶","LvTkA",16],["丹江口","ztads",16],["当阳","LwXQO",16],["房县","FEijB",16],["公安","KekHK",16],["谷城","WjbHS",16],["广水","Zafip",16],["汉川","Kogbd",16],["鹤峰","aTFNA",16],["洪湖","qYxqF",16],["红安","OYqFU",16],["黄梅","YfzjW",16],["黄陂","Inpll",16],["嘉鱼","xyZup",16],["监利","yShDj",16],["建始","SRuMv",16],["江陵","Qtbbb",16],["江夏","XiGox",16],["京山","zeDBq",16],["来凤","NNfJp",16],["老河口","DBJmD",16],["利川","bLYlG",16],["罗田","ieWay",16],["南漳","qCEfB",16],["沙洋","NSAwY",16],["石首","NOyuq",16],["松滋","CHdCL",16],["随县","zMqDf",16],["通城","xhjfq",16],["通山","xNLyS",16],["团风","pEszq",16],["武穴","DOsub",16],["五峰","AAHzJ",16],["咸丰","KSDOF",16],["孝昌","QtbbO",16],["新洲","RZaJI",16],["兴山","zevgq",16],["宣恩","FufZg",16],["阳新","vraeg",16],["夷陵","hVvAC",16],["夷陵三峡","bTPcC",16],["宜都","JHJWL",16],["英山","aNScZ",16],["应城","rGLMc",16],["远安","nRCDs",16],["云梦","PLBSr",16],["郧西","dqXoc",16],["郧阳","MdlIv",16],["枝江","Bhwex",16],["钟祥","FLmyq",16],["竹山","ZVetP",16],["竹溪","ftxHu",16],["蕲春","dfWmt",16],["浠水","HndlP",16],["秭归","VQNUU",16],["长沙市","zOenJ",17],["常德","NMRKc",17],["长沙","sgkrL",17],["长沙黄花","pwvLl",17],["郴州","cYyyF",17],["赫山","ljEDf",17],["衡阳","ObykY",17],["怀化","pJrqw",17],["吉首","gWnFP",17],["临武","MhTjl",17],["娄底","ZrEsO",17],["南岳","gMqBs",17],["桑植","UyXiO",17],["邵阳","KZYji",17],["望城区","vcKIn",17],["湘江新区","htNqQ",17],["湘潭","tWpqg",17],["湘西","TaxlO",17],["益阳","OZhHG",17],["永州","vXgNI",17],["岳阳","bwVav",17],["张家界","FOUZo",17],["株洲","siHjW",17],["沅陵县","RAzQc",17],["安化","LTAMD",17],["安仁","zMNOt",17],["安乡","ejqKF",17],["保靖","aDWvQ",17],["茶陵","cMTxZ",17],["常宁","zxmLy",17],["辰溪","PSXSM",17],["城步","OMJHt",17],["慈利","QhqHU",17],["道县","anbCP",17],["东安","AbmUR",17],["洞口","AWZQQ",17],["凤凰","HHWQT",17],["古丈","gpwLy",17],["桂东","QaXwQ",17],["桂阳","OMZne",17],["汉寿","RvbiI",17],["衡东","qhQyx",17],["衡南","GYnJo",17],["衡山","inRnV",17],["衡阳县","PMfFu",17],["洪江","dGOEo",17],["花垣","aEkzT",17],["华容","UDpcM",17],["会同","yzhZl",17],["嘉禾","CkYws",17],["江华","dCAYY",17],["江永","XfpWX",17],["靖州","WuPCk",17],["蓝山","RJaJW",17],["冷水江","gUDwK",17],["冷水滩","YGosR",17],["涟源","MvOMQ",17],["临湘","sabwQ",17],["临澧","ZskSj",17],["龙山","czHhG",17],["隆回","ODQnM",17],["麻阳","BByTA",17],["南县","wIetl",17],["宁乡","vRUXM",17],["宁远","PKMwh",17],["平江","PdYcV",17],["祁东","PHwxt",17],["祁阳","tjUoi",17],["汝城","xyZXg",17],["韶山","ctzSw",17],["邵东","qChSW",17],["邵阳县","aFKpi",17],["石门","ZGIRj",17],["双峰县","gItui",17],["双牌","CcRaN",17],["绥宁","WWGiu",17],["桃江","rJTxk",17],["桃源","DYNDO",17],["通道","uAYSX",17],["武冈","ZgECL",17],["湘乡","MFued",17],["湘阴","EJmro",17],["新化","FLnON",17],["新晃","ZOQOg",17],["新宁","eaueH",17],["新邵","lMPty",17],["新田","qxrUF",17],["炎陵","HDZEq",17],["宜章","pbfyp",17],["永顺","LLJXv",17],["永兴","rwydQ",17],["岳阳县","shWKT",17],["资兴","UbStp",17],["攸县","UUaLX",17],["芷江","robJO",17],["沅江","xFxiZ",17],["汨罗","AlxsQ",17],["泸溪","XsVCU",17],["浏阳","eprZJ",17],["溆浦","ltdEd",17],["澧县","VdxXV",17],["耒阳","fzyGq",17],["醴陵","aSeFW",17],["广州","DwzZf",18],["潮州","CSTxF",18],["电白","XEsSv",18],["东莞","cqsJg",18],["佛冈","CPZny",18],["佛山","YOyIv",18],["高要","uPyfo",18],["河源","Fkjlf",18],["鹤山","TDgRC",18],["黄埔（广州）","IvFqu",18],["惠阳","VixPE",18],["惠州","VDZzQ",18],["揭阳","rUWdQ",18],["茂名","aELXI",18],["梅县","dEibM",18],["梅州","lWavY",18],["南海","MEcHR",18],["南雄","dzcNI",18],["清远","WYryQ",18],["饶平","sgVVw",18],["汕头","KYhpn",18],["汕尾","hlwPp",18],["韶关","fXufo",18],["深圳","AhpEU",18],["顺德","cgdeV",18],["阳江","dCezB",18],["云浮","JMZwt",18],["湛江","OKhmr",18],["肇庆","SwPNZ",18],["中山","YIWau",18],["珠海","sdnjf",18],["博罗","dThPV",18],["潮阳","aDjqK",18],["澄海","zdeVk",18],["从化","JNLyH",18],["大埔","loBTC",18],["德庆","QZzJe",18],["斗门","ckONx",18],["恩平","WdPrA",18],["番禺","tQOjS",18],["丰顺","aUKAF",18],["封开","iZItu",18],["高州","tHDom",18],["广宁","ELwZG",18],["海丰","cPbEV",18],["和平","kGvmw",18],["花都","DFILe",18],["化州","IFnQk",18],["怀集","EhVeb",18],["惠东","YMcmt",18],["惠来","oANdW",18],["江门","YtTxj",18],["蕉岭","kbdZh",18],["揭西","iBvsp",18],["开平","nLwRT",18],["乐昌","JvNgy",18],["雷州","pfvjr",18],["连南","KdUeP",18],["连平","GawAp",18],["连山","auxCc",18],["连州","mvsdx",18],["廉江","tCFax",18],["龙川","aalii",18],["龙门","fNjkZ",18],["陆丰","BFDXU",18],["罗定","oUjcx",18],["南澳","rfGsM",18],["平远","KidvD",18],["普宁","XYKTR",18],["仁化","aDgrE",18],["乳源","PDmCw",18],["三水","Akgoq",18],["始兴","kiynZ",18],["四会","cTLRb",18],["遂溪","ZoOgZ",18],["台山","kRWvm",18],["翁源","ZzoLx",18],["吴川","eQFwU",18],["五华","CSvzA",18],["新丰","smdvH",18],["新会","fhvuE",18],["新兴","guUOJ",18],["信宜","AtsFe",18],["兴宁","tOWXk",18],["徐闻","arOUO",18],["阳春","bNaey",18],["阳山","cUuBr",18],["英德","VOhrT",18],["郁南","qUoQR",18],["增城","Cydet",18],["紫金","CMCDt",18],["南宁","dvHfb",19],["百色","Cejmy",19],["北海","lBdeM",19],["崇左","Pnyfc",19],["防城港","kXkLV",19],["桂林","qiegc",19],["贵港","UzLca",19],["合山","ogqlD",19],["河池","GGGqW",19],["贺州","SdWDF",19],["来宾","qxttW",19],["南宁城区","qGiLL",19],["钦州","jPyoz",19],["田阳","DPxlj",19],["梧州","EUqSO",19],["玉林","cFeHF",19],["巴马","lAMQO",19],["北流","eDcTO",19],["宾阳","XUOdS",19],["博白","Glxjb",19],["苍梧","VyzYZ",19],["大新","rMrPm",19],["德保","rBrTd",19],["东兰","ewvKI",19],["东兴","yYYyV",19],["都安","fCFGo",19],["防城","jOvlz",19],["凤山","CfJOI",19],["扶绥","RyKSg",19],["富川","rCrJo",19],["恭城","erDXS",19],["灌阳","odAEb",19],["桂平","lGcNV",19],["合浦","hAysq",19],["横州","KShEg",19],["环江","ojAnR",19],["金秀","XuZjF",19],["靖西","rDUve",19],["乐业","fvIzP",19],["荔浦","RJsCy",19],["临桂","nZlPQ",19],["凌云","QkgiV",19],["灵川","QWKYy",19],["灵山","PrSNs",19],["柳城","BRgad",19],["柳江","NdusB",19],["柳州","hDSje",19],["龙胜","HYxdu",19],["龙州","fwsCN",19],["龙圩","DuQqi",19],["隆安","GcmlG",19],["隆林","eIpEZ",19],["鹿寨","waYqJ",19],["陆川","Ringx",19],["罗城","McWVA",19],["马山","pfTel",19],["蒙山","FDxZg",19],["那坡","rDxZb",19],["南丹","IwXkd",19],["宁明","VelAS",19],["平果","EHHiy",19],["平乐","WwDuG",19],["平南","TUzGz",19],["凭祥","EzlaC",19],["浦北","GKglE",19],["全州","bEdfI",19],["融安","zwjGp",19],["融水","srRpN",19],["容县","dhbAc",19],["三江","GHIyC",19],["上林","BAWNr",19],["上思","gfZFI",19],["藤县","cLDZq",19],["天等","wOjTL",19],["天峨","pBXxm",19],["田东","Rtnkn",19],["田林","NoCNl",19],["武鸣","MNLCT",19],["武宣","WUgNU",19],["西林","lrJzf",19],["象州","SlPMS",19],["忻城","Xnwwp",19],["兴安","ewdcN",19],["阳朔","rMMFS",19],["宜州","VxpiW",19],["永福","SntnR",19],["昭平","FCRtF",19],["钟山","zgIKQ",19],["资源","JWDIo",19],["岑溪","VnBvF",19],["涠洲岛","jxnNs",19],["邕宁","vJqiP",19],["海口","vmEKa",20],["白沙","AXpuY",20],["保亭","YoUoQ",20],["澄迈","tjGqH",20],["定安","yartD",20],["东方","wAOgT",20],["黄岩岛","JereN",20],["乐东","joRTe",20],["临高","nqaYV",20],["陵水","IDWIl",20],["琼海","tOlIq",20],["琼中","HgARP",20],["三沙","iIkAm",20],["三亚","PtnWb",20],["屯昌","VXTVN",20],["万宁","TtrxS",20],["文昌","YdxTG",20],["西沙","vepbp",20],["儋州","pFFlS",20],["昌江","vHJCh",20],["南沙","QUjbu",20],["五指山","jtadI",20],["中沙","LwZAm",20],["奉节","JHIrC",21],["涪陵","CCvTr",21],["黔江","iBdYx",21],["巴南","AbIWr",21],["北碚","FfkQD",21],["长寿","mDPjt",21],["城口","eavwd",21],["大足","RBIeV",21],["垫江","OqThL",21],["丰都","fVOJL",21],["合川","utLqu",21],["江津","nIjuT",21],["开州","DYoqI",21],["梁平","kWdog",21],["两江新区","xFVYU",21],["南川","OIUau",21],["彭水","mFVrF",21],["荣昌","klPmX",21],["沙坪坝","rRKjq",21],["石柱","bUuhS",21],["铜梁","uymdU",21],["万盛","PeJwF",21],["万州","bsKAn",21],["巫山","uSMWc",21],["巫溪","QUGEw",21],["武隆","LwFjp",21],["秀山","ukeEi",21],["永川","XGxHU",21],["酉阳","bghvn",21],["云阳","pzmmf",21],["忠县","QHcEb",21],["重庆","UkfaS",21],["潼南","kUNHe",21],["璧山","ruRPA",21],["綦江","ivlNL",21],["成都","yGYHR",22],["阿坝","ujnor",22],["巴中","UxUlc",22],["达川","OwVVP",22],["达州","uEFLb",22],["峨眉山","JKQBL",22],["甘孜","EvJZp",22],["广安","zJhEo",22],["广安区","FoeFd",22],["广元","OwVIj",22],["乐山","YuAXe",22],["凉山","kSbRT",22],["罗江","aHQGR",22],["眉山","zkdYW",22],["绵阳","GcFwG",22],["南充","vihpz",22],["内江","wNtyv",22],["攀枝花","jrDgO",22],["遂宁","pcHfo",22],["西昌","Whzpi",22],["雅安","MfnxC",22],["资阳","AVVPj",22],["自贡","MIIAp",22],["泸县","YIwsD",22],["安岳","TuuMx",22],["安州","wCrVC",22],["巴塘","QYPTJ",22],["白玉","BSGFT",22],["宝兴","fbWMU",22],["北川","Xgqiu",22],["布拖","rlCwh",22],["苍溪","QNApE",22],["长宁","CXrGz",22],["崇州","VPihc",22],["大邑","HUYio",22],["大英","wQKcH",22],["大竹","mFxpi",22],["丹巴","TgXGK",22],["丹棱","TEect",22],["稻城","Cirzd",22],["道孚","ISnyf",22],["德昌","QVWfY",22],["德格","BLtuX",22],["德阳","QFQLG",22],["得荣","gPeiI",22],["都江堰","GrSbA",22],["峨边","SlKXy",22],["峨眉","EuzbB",22],["富顺","bmhEc",22],["甘洛","sXvuQ",22],["高县","ChpSp",22],["古蔺","JkbCa",22],["广汉","YXpHm",22],["汉源","fCUHs",22],["合江","DprjI",22],["黑水","laiax",22],["洪雅","xWemk",22],["红原","sCzWb",22],["华蓥","EjrYd",22],["会东","QcLmg",22],["会理城区","sEwty",22],["夹江","XgNyH",22],["简阳","IhZxf",22],["剑阁","MfaOt",22],["江安","EcUZo",22],["江油","YaiqO",22],["金川","ngpCL",22],["金堂","udKik",22],["金阳","kJJlc",22],["井研","XkJdi",22],["九龙","xXGPT",22],["九寨沟","YZuzT",22],["开江","Qdtso",22],["康定","qsqTU",22],["乐至","YStkV",22],["雷波","UtzFE",22],["理塘","AJBNE",22],["理县","xYIdl",22],["邻水","EhvQh",22],["龙泉驿","mqsMW",22],["隆昌","mKxEY",22],["芦山","LiKdk",22],["炉霍","wazHg",22],["马边","qoufd",22],["马尔康","FNPwO",22],["茂县","TgyZk",22],["美姑","CqHKW",22],["米易","GQBkM",22],["绵竹","YxJmk",22],["冕宁","tGNAv",22],["名山","FdPbr",22],["木里","bmyFo",22],["纳溪","PVPXd",22],["南部","gGLzn",22],["南江","viieF",22],["南溪","VNdMl",22],["宁南","CGouW",22],["彭山","sMDUa",22],["彭州","KKktC",22],["蓬安","CYTUn",22],["蓬溪","KxrUp",22],["平昌","VdEKs",22],["平武","jWFfG",22],["屏山","AVDkL",22],["蒲江","VpUpp",22],["普格","uERMU",22],["前锋","cRHwZ",22],["青川","SzgvK",22],["青神","eUOGX",22],["渠县","rTRMZ",22],["壤塘","zXmXb",22],["仁和","gmXtJ",22],["仁寿","PEnFX",22],["荣县","JizVy",22],["若尔盖","PwnmG",22],["三台","pqcSL",22],["色达","jWXIj",22],["射洪","eURTs",22],["石棉","wbIrX",22],["石渠","ylJwh",22],["什邡","AKEUu",22],["双流","grFhZ",22],["松潘","niBgS",22],["天全","hcVXJ",22],["通江","NcACM",22],["万源","CitjR",22],["旺苍","yxsyn",22],["威远","YCPlK",22],["温江","xrRlZ",22],["武胜","eqeFJ",22],["五通桥","TEvfR",22],["西充","PtFdY",22],["喜德","eMFmS",22],["乡城","ccAzh",22],["小金","ofevQ",22],["新都","XxQIS",22],["新津","NZCjp",22],["新龙","wbJUU",22],["兴文","ETYKD",22],["叙永","HGSgX",22],["叙州","harPc",22],["宣汉","HVNiO",22],["雅江","ifYYN",22],["盐边","BXVJQ",22],["盐亭","WvCVx",22],["盐源","eXzMT",22],["仪陇新政","hvews",22],["宜宾","wfNOD",22],["营山","zzseP",22],["越西","mfrlx",22],["岳池","yFOsJ",22],["昭觉","keZZE",22],["中江","QjPxI",22],["资中","Ctawc",22],["邛崃","EVoup",22],["郫都","NUxad",22],["荥经","PQOEg",22],["阆中","rEyHe",22],["沐川","SHcpz",22],["汶川","TSnaG",22],["泸定","wipjP",22],["泸州","nLWnl",22],["珙县","ptXbB",22],["梓潼","ZNNOo",22],["犍为","LxiRJ",22],["筠连","mfPnS",22],["贵阳","SKMHP",23],["毕节","QJFow",23],["都匀","EHGgf",23],["凯里","NSsev",23],["六盘水","neXJx",23],["黔东南","NwqhO",23],["黔南","ikFVR",23],["黔西","xfRzH",23],["黔西南","pYfUO",23],["水城","fntCE",23],["铜仁","EaOOy",23],["兴义","bUbyg",23],["遵义","mKDbo",23],["安龙","fBdei",23],["安顺","zYxtY",23],["白云","SOHSv",23],["播州","ImmpI",23],["册亨","YkFXJ",23],["长顺","fuXUe",23],["赤水","Fyafg",23],["从江","inRGg",23],["大方","YDxxS",23],["丹寨","QfiGH",23],["道真","efBXm",23],["德江","WmIeA",23],["独山","zqguN",23],["凤冈","FfkVU",23],["福泉","Bgdxr",23],["关岭","KqlOa",23],["贵定","SzwqB",23],["赫章","CpxKp",23],["花溪","wWoHD",23],["黄平","HGQkl",23],["惠水","OOPMd",23],["剑河","WXmQk",23],["江口","vHiWQ",23],["金沙","foFkP",23],["锦屏","zFHzB",23],["开阳","nhvQy",23],["雷山","XFsWa",23],["黎平","DrHHS",23],["荔波","QiOmA",23],["六枝","XTKOc",23],["龙里","oSrTE",23],["罗甸","ddcVF",23],["麻江","ZERcU",23],["纳雍","hJPOj",23],["盘州","QGSkq",23],["平坝","UYZaj",23],["平塘","OpPQk",23],["普安","RYLXT",23],["普定","xJRLN",23],["清镇","xCoEZ",23],["晴隆","rKyfM",23],["仁怀","avkLt",23],["三都","WfTTa",23],["三穗","RMivb",23],["施秉","REBUD",23],["石阡","vHFrl",23],["思南","MyiYN",23],["松桃","uhZzm",23],["绥阳","obmwT",23],["台江","wTTZD",23],["天柱","bFWLw",23],["桐梓","WQYWd",23],["万山","pQUcc",23],["望谟","hsyBU",23],["威宁","ZCKHS",23],["瓮安","DdMaA",23],["乌当","vDKTW",23],["务川","hlBSz",23],["息烽","VBttY",23],["习水","shhLy",23],["兴仁","PYXIV",23],["修文","qYDqu",23],["沿河","ERvME",23],["印江","XCIcC",23],["余庆","gtqrp",23],["玉屏","ZgWUE",23],["贞丰","SYwsx",23],["镇宁","wgmRr",23],["镇远","FqHqg",23],["正安","awLJW",23],["织金","AMmvw",23],["紫云","aMPck",23],["岑巩","PjZmd",23],["湄潭","xUANG",23],["榕江","tpXDH",23],["昆明","IayMy",24],["保山","DQgGy",24],["楚雄","xbekN",24],["大理","MXvqt",24],["德宏","YpfMn",24],["迪庆","dghSe",24],["贡山","EIXjp",24],["红河","kLDAL",24],["景洪","mDayj",24],["丽江","AwEIF",24],["临沧","oiQQr",24],["芒市","Wjrex",24],["普洱","weSDX",24],["瑞丽","dICew",24],["思茅","qpYuM",24],["文山","ZQEia",24],["西双版纳","IhAco",24],["香格里拉","GtYml",24],["玉溪","eHman",24],["昭通","CMqgr",24],["安宁","bOAGp",24],["宾川","AQzCk",24],["沧源","eKeha",24],["昌宁","oNSGZ",24],["呈贡","cHXNh",24],["澄江","mNpXo",24],["大关","sIkPn",24],["大姚","adcMw",24],["德钦","eOoXM",24],["东川","UgaxN",24],["峨山","xvRTr",24],["洱源","jfchA",24],["凤庆","wpVlw",24],["福贡","ywnBK",24],["富民","NYtMq",24],["富宁","vLEOj",24],["富源","BrRuR",24],["个旧","MZnfz",24],["耿马","ASpgY",24],["广南","WCNhd",24],["河口","acADA",24],["鹤庆","Oepdl",24],["华宁","cCkAx",24],["华坪","isoyJ",24],["会泽","NQkus",24],["剑川","btlSx",24],["建水","PzHAZ",24],["江城","yIZKB",24],["江川","FvhhF",24],["金平","bhlMI",24],["晋宁","lMQXt",24],["景东","KrpXJ",24],["景谷","wGNvn",24],["开远","YdTJG",24],["兰坪","zOAAs",24],["澜沧","sMzde",24],["梁河","zkxjs",24],["六库","LIOMK",24],["龙陵","ZVCsS",24],["陇川","IPydV",24],["鲁甸","SCUAp",24],["禄丰","TjOgz",24],["禄劝","fPIjF",24],["陆良","eqtuY",24],["绿春","ebFbI",24],["罗平","WMKmg",24],["麻栗坡","KifAk",24],["马关","jmZgg",24],["马龙","fyDAe",24],["蒙自","kXzHY",24],["孟连","oqzlP",24],["弥渡","saNmx",24],["弥勒","tdwdj",24],["墨江","AOSYX",24],["牟定","BQsYp",24],["南华","tJxiW",24],["南涧","LOAhC",24],["宁洱","eoMMH",24],["宁蒗","PtTbw",24],["怒江","MlVrp",24],["屏边","SNyPs",24],["巧家","vdyEU",24],["丘北","AFYaW",24],["曲靖","rYbQI",24],["师宗","WZsvt",24],["施甸","qlNLn",24],["石林","ZrWId",24],["石屏","aCCnk",24],["双柏","dqXxh",24],["双江","MBVyg",24],["水富","FGLCR",24],["绥江","JiGSi",24],["太华山","ILlxw",24],["腾冲","DrwgP",24],["通海","YOFIz",24],["威信","msgsX",24],["巍山","usiSp",24],["维西","sTINS",24],["武定","HvkQI",24],["西畴","KjiDB",24],["西盟","dDUzR",24],["祥云","PQqEx",24],["新平","vVaif",24],["宣威","kGSGu",24],["寻甸","OfsjD",24],["盐津","TJcpS",24],["砚山","rOuyU",24],["漾濞","YeTRa",24],["姚安","mcYHb",24],["宜良","iXuOK",24],["彝良","ifitb",24],["易门","Oqduj",24],["盈江","NzuxE",24],["永德","cLAuy",24],["永平","LwDNZ",24],["永仁","tUEbc",24],["永善","PhcCu",24],["永胜","rJRXL",24],["元江","noiqK",24],["元谋","pmumb",24],["元阳","cXVUi",24],["云龙","dJvmC",24],["云县","DIrSp",24],["沾益","FITcL",24],["镇康","ZFgiT",24],["镇雄","YcNIl",24],["镇沅","XcWKq",24],["勐海","aqlUk",24],["勐腊","sGhYv",24],["嵩明","UYJan",24],["泸水","ZFGIu",24],["泸西","cJoUu",24],["拉萨","utJQK",25],["昌都","FKHOa",25],["林芝","ulvCs",25],["那曲","aDeyn",25],["普兰","gHMZS",25],["日喀则","wcnpZ",25],["山南","uuiXc",25],["泽当","BiGFZ",25],["阿里","DDraR",25],["安多","iVIrH",25],["昂仁","ASoRj",25],["八宿","TePqj",25],["巴青","szXLh",25],["白朗","uVBXZ",25],["班戈","enzZH",25],["比如","sTjgZ",25],["边坝","LWGKt",25],["波密","nAOVR",25],["察雅","hMVZp",25],["察隅","ATOlN",25],["措美","JsTgd",25],["措勤","opQos",25],["错那","BnUtS",25],["达孜","IqfNl",25],["当雄","fXROy",25],["丁青","pwraz",25],["定结","UhCTv",25],["定日","RyXCB",25],["堆龙德庆","LpaPy",25],["改则","UYYNe",25],["岗巴","slNhe",25],["革吉","RoZcS",25],["工布江达","nQpHn",25],["贡嘎","ZBHIZ",25],["贡觉","MSEXT",25],["吉隆","MTizD",25],["嘉黎","wNaRI",25],["加查","oDAXC",25],["江达","oaFIV",25],["江孜","QDuTR",25],["康马","hojaz",25],["拉孜","PXSQe",25],["朗县","OIMSP",25],["浪卡子","PYgWA",25],["类乌齐","cnvAw",25],["林周","LKwJC",25],["隆子","VrmMl",25],["洛隆","nIxnv",25],["洛扎","kloed",25],["芒康","zLjcY",25],["米林","eQtyv",25],["墨脱","eeMPo",25],["墨竹工卡","aqFzl",25],["南木林","PTWfQ",25],["尼玛","mQTEU",25],["尼木","aypuQ",25],["聂拉木","Gnhsh",25],["聂荣","XoVvk",25],["帕里","ogyxE",25],["琼结","QIcAs",25],["曲水","Zdljf",25],["曲松","dNadf",25],["仁布","VCtjf",25],["日土","LEdYG",25],["萨嘎","cKpCs",25],["萨迦","cCWKV",25],["桑日","dUfXr",25],["申扎","QAkim",25],["狮泉河","vhADj",25],["双湖","GmwPa",25],["索县","cFOMu",25],["谢通门","xUpde",25],["扎囊","SbMuy",25],["札达","lqFFl",25],["仲巴","SlJsQ",25],["左贡","zGZrq",25],["西安","RfjCI",26],["安康","RprEI",26],["宝鸡","jrjXm",26],["汉中","cASRq",26],["秦都","IVixd",26],["商洛","qbDbK",26],["商州","bwUtG",26],["铜川","lZvra",26],["咸阳","FXoMd",26],["延安","gtpZu",26],["榆林","eEPbq",26],["安塞","XKqRX",26],["白河","eIovq",26],["白水","lrIpm",26],["彬州","oodKU",26],["长安","NnPsM",26],["长武","RRVoo",26],["陈仓","XBggT",26],["城固","aKKWU",26],["澄城","QobKK",26],["淳化","jeBQU",26],["大荔","FvzNQ",26],["丹凤","HrPSf",26],["定边","sNYlv",26],["凤县","KZHTq",26],["凤翔","vNkSA",26],["佛坪","nXDqS",26],["扶风","tcQyi",26],["府谷","Nudny",26],["富平","BpoKt",26],["富县","QfWPS",26],["甘泉","PWPqX",26],["高陵","FJzCX",26],["韩城","cozJM",26],["汉阴","TwYEu",26],["合阳","GQDFM",26],["华山","cKPRS",26],["华阴","XMEaY",26],["华州","zVYfc",26],["黄陵","Iwyeu",26],["黄龙","uHJpt",26],["佳县","kNHLa",26],["靖边","WyIjX",26],["蓝田","lTwwB",26],["礼泉","xZaaP",26],["临潼","zRMYD",26],["留坝","tejPC",26],["陇县","fpJEY",26],["略阳","tKMDB",26],["洛川","RrumW",26],["洛南","hmDhb",26],["眉县","sczdz",26],["米脂","bLFjW",26],["勉县","ahPQB",26],["南郑","FNBBc",26],["宁强","bjqkU",26],["宁陕","XbvFE",26],["平利","yQbHi",26],["蒲城","tOfoG",26],["千阳","lQoKf",26],["乾县","CqlHa",26],["清涧","prSPO",26],["三原","ycvtU",26],["山阳","EGeZr",26],["陕西横山","nkmKX",26],["商南","EbthY",26],["神木","wgIob",26],["石泉","TlXfd",26],["绥德","AsHiS",26],["太白","IztCW",26],["渭南","fXkRh",26],["吴堡","GVBLs",26],["吴起","cdFMC",26],["武功","dOgXs",26],["西乡","tWrIf",26],["兴平","exydQ",26],["旬阳","uEVEn",26],["旬邑","HWqri",26],["延长","zGmNC",26],["延川","HDzyP",26],["杨凌","EiWZj",26],["洋县","lDiMR",26],["耀州","tfmFL",26],["宜川","wVXnP",26],["宜君","rURnf",26],["永寿","MqOdV",26],["镇安","tXRiV",26],["镇巴","RjpPA",26],["镇坪","AsKPA",26],["志丹","kTYbH",26],["周至","YGOXn",26],["紫阳","qujSt",26],["子长","zgGer",26],["子洲","kMChi",26],["柞水","SifiE",26],["鄠邑","WJups",26],["岐山","qmPpg",26],["岚皋","lpGJm",26],["泾阳","UuKku",26],["潼关","ddBPj",26],["麟游","oxLal",26],["兰州","ARkZA",27],["安定","KrLRa",27],["白银","soZAZ",27],["定西","rsMQP",27],["嘉峪关","WVCbx",27],["金昌","chtaw",27],["酒泉","vDJSl",27],["临夏","orIIe",27],["陇南","mdYJa",27],["平凉","Yekjp",27],["庆城","eWgYP",27],["天水","tiBhu",27],["武都","MyfIx",27],["崆峒","RfbKS",27],["成县","fKNTS",27],["崇信","UGwYi",27],["迭部","ieEXg",27],["东乡","XmAHB",27],["敦煌","iGqZd",27],["甘谷","dUFbz",27],["甘南","QyZJe",27],["皋兰","RBGMm",27],["高台","DRGcR",27],["古浪","NGpEn",27],["瓜州","aYAhW",27],["广河","twInP",27],["和政","jIOPb",27],["合水","HSTdx",27],["合作","eLDNl",27],["华池","IqwuL",27],["华亭","CUyDL",27],["环县","tpwqY",27],["徽县","GGjbv",27],["会宁","QucKY",27],["金塔","DpOZG",27],["景泰","RJphY",27],["静宁","UFAUV",27],["靖远","rrWtb",27],["康乐","ntUYN",27],["康县","plSyY",27],["礼县","pEuMT",27],["两当","XmucV",27],["临潭","mRFLX",27],["临泽","xVSVN",27],["临洮","DtldQ",27],["灵台","jxyvf",27],["陇西","IcnHv",27],["碌曲","sUmbw",27],["玛曲","CouTD",27],["麦积","jbIhR",27],["民乐","rebjh",27],["民勤","PWOxb",27],["宁县","lAmjf",27],["秦安","sSjzn",27],["清水","RXjrm",27],["庆阳","Nvedf",27],["山丹","rpbil",27],["肃北","sSFnE",27],["肃南","GGFUG",27],["天祝","OWolv",27],["通渭","YKHoa",27],["渭源","tIClD",27],["文县","bPRTE",27],["武山","BjJyr",27],["武威","LAPGD",27],["西峰","sXwtL",27],["西和","sqsLp",27],["夏河","SDGOR",27],["永昌","kQQJv",27],["永登","SRPTQ",27],["永靖","BjkVk",27],["榆中","FXosK",27],["玉门","EydtH",27],["漳县","oMLOo",27],["张家川","IZvdZ",27],["张掖","nvQbo",27],["镇原","iBsYQ",27],["正宁","impSE",27],["舟曲","vfKZw",27],["庄浪","xClnb",27],["卓尼","SSAdx",27],["岷县","KKIqy",27],["泾川","gtMsI",27],["宕昌","HoerP",27],["西宁","SHRvr",28],["德令哈","CEXed",28],["刚察","atPnu",28],["格尔木","vBvjN",28],["共和","IipKM",28],["果洛","ycCXH",28],["海北","biGag",28],["海东","CrGat",28],["海南","bwKfK",28],["海西","UpIIn",28],["海晏","UULnO",28],["河南","PdgVo",28],["玛沁","hHWpg",28],["平安","YUDym",28],["玉树","MDlNL",28],["班玛","PTXCN",28],["称多查拉沟","IIiyA",28],["达日","zhIdf",28],["大柴旦","IYNyh",28],["大通","cNxyI",28],["都兰","HCwek",28],["甘德","dyLzr",28],["贵德","UYGyq",28],["贵南","ZDODs",28],["互助","AePoh",28],["化隆","Mxsvt",28],["黄南","pVcUC",28],["尖扎","rQGTz",28],["久治","VlYyh",28],["乐都","TEvmY",28],["玛多","UbRfU",28],["茫崖","qbNiS",28],["门源","oHpvQ",28],["民和","Wleba",28],["囊谦","pcEfr",28],["祁连","QwhuI",28],["曲麻莱","hbAvz",28],["天峻","qLNow",28],["同德","SpzMT",28],["同仁","bKSuW",28],["乌兰","SlLAA",28],["兴海","NYsvc",28],["循化","nsbuX",28],["杂多","DQDqH",28],["泽库","TWXzO",28],["治多","tlZCx",28],["湟源","ADbRC",28],["湟中","eHjuj",28],["银川","LqTRN",29],["固原","muLnq",29],["石嘴山","jNMZg",29],["吴忠","VXPXK",29],["中卫","mZrCd",29],["海原","ydxHC",29],["贺兰","RqsAG",29],["惠农","eJNvo",29],["灵武","HYEJD",29],["隆德","VhNkw",29],["彭阳","Jiiql",29],["平罗","yEKbm",29],["青铜峡","zlWii",29],["陶乐","wODLX",29],["同心","OgDeQ",29],["西吉","zKyVn",29],["盐池","FsnjH",29],["永宁","RokyE",29],["中宁","sEpvS",29],["泾源","xyYEK",29],["乌鲁木齐","lIPam",30],["五家渠","hkZNG",30],["阿拉尔","uWWmy",30],["阿勒泰","SnOYy",30],["阿图什","SzKmL",30],["北屯","FDOdh",30],["博尔塔拉","UnvYB",30],["博乐","hSwcs",30],["哈密","LFhJu",30],["和田","HDzeq",30],["克拉玛依","RHxwy",30],["克州","QCRTj",30],["奇台","AWxpU",30],["沙湾","NcLcb",30],["石河子","JGBUK",30],["塔城","qHPXG",30],["吐鲁番","DGEdf",30],["伊犁","kAFDB",30],["伊宁","Zfpil",30],["阿合奇","yPnAd",30],["阿克苏","wPpQt",30],["阿克陶","LEeJY",30],["阿拉山口","LrfAz",30],["阿瓦提","EvmKC",30],["巴楚","maCEn",30],["巴里坤","ELQMW",30],["巴仑台","Tbgnv",30],["巴音布鲁克","BNxlq",30],["巴音郭楞","QAgHw",30],["拜城","jcFzJ",30],["博湖","GPrnI",30],["布尔津","OCkda",30],["蔡家湖","WRyLq",30],["策勒","LqeGf",30],["察布查尔","qqWkF",30],["昌吉","bIfiH",30],["达坂城","wmimk",30],["额敏","BFpxB",30],["福海","dzMlI",30],["阜康","FoOEx",30],["富蕴","JUKYd",30],["巩留","FsktL",30],["哈巴河","vuVKP",30],["和布克赛尔","UXCKY",30],["和静","ZsUMo",30],["和硕","XpzXk",30],["呼图壁","RYXfs",30],["霍城","cuwlP",30],["霍尔果斯","QEpMD",30],["吉木乃","Evjap",30],["吉木萨尔","IaCfC",30],["精河","bpMAs",30],["喀什","aHjQA",30],["柯坪","SkZBu",30],["可克达拉","ACUGo",30],["库车","BVaDD",30],["库尔勒","qQedw",30],["奎屯","ZUhSh",30],["昆玉","XiaDH",30],["轮台","QMLyD",30],["洛浦","HQoif",30],["玛纳斯","YQXUS",30],["麦盖提","BCzpJ",30],["米东区","gIolY",30],["民丰","zxIeh",30],["莫索湾","YslWW",30],["墨玉","nbFjx",30],["木垒","HvGJL",30],["尼勒克","eGeWh",30],["炮台","CZSbw",30],["皮山","WupeJ",30],["且末","vsSYw",30],["青河","KUgXP",30],["若羌","ropjq",30],["莎车","fhaom",30],["沙雅","lHafw",30],["疏附","Wupea",30],["疏勒","Wupeb",30],["塔什库尔干","jhHpN",30],["塔中","tlkso",30],["特克斯","piUzn",30],["天池","WiYil",30],["铁干里克","jaCzk",30],["铁门关","GXsRg",30],["图木舒克","FmuYb",30],["托克逊","xKqfo",30],["托里","eseSA",30],["尉犁","RpLvF",30],["温泉","QGHxV",30],["温宿","oVenj",30],["乌鲁木齐牧试站","OQSHg",30],["乌恰","fNxHG",30],["乌什","CUUUw",30],["乌苏","VDvKy",30],["小渠子","GSWoG",30],["新和","QGLHi",30],["新源","hrqYY",30],["焉耆","QiKzF",30],["叶城","baeXx",30],["伊宁县","ZuktQ",30],["伊吾","fvHql",30],["英吉沙","zXMMB",30],["于田","eKceY",30],["裕民","EDyyx",30],["岳普湖","zEUul",30],["泽普","aFKNj",30],["昭苏","SQKGX",30],["伽师","lTSgf",30],["鄯善","zVdtO",30],["香港","KnxKc",31],["香港天文台","hcBhy",31],["澳门","ZZhCJ",32],["大潭山","RQqyQ",32],["台北","VrMVF",33],["高雄","Urwjw",33],["台中","FYDSf",33]];
+
+/* 人体舒适度指数分级（中央气象台口径） */
+var ICOMFORT={
+  "4":["很热，极不适应","#e74936"],"3":["热，很不舒适","#f57f1f"],"2":["暖，不舒适","#ff9900"],
+  "1":["温暖，较舒适","#00a44f"],"0":["舒适，最可接受","#53aaae"],"-1":["凉爽，较舒适","#0079c3"],
+  "-2":["凉，不舒适","#2c459c"],"-3":["冷，很不舒适","#754783"],"-4":["很冷，极不适应","#9b479b"]
+};
+var AQCOLOR={1:"#16a34a",2:"#a3b81a",3:"#e08a1e",4:"#e23c2f",5:"#8f0c50",6:"#7f1d1d"};
+var WK=["周日","周一","周二","周三","周四","周五","周六"];
+
+var API={
+  cities:function(p){return "https://www.nmc.cn/rest/province/"+p;},
+  weather:function(s){return "https://www.nmc.cn/rest/weather?stationid="+s;}
+};
+
+/* ---------------- 工具函数 ---------------- */
+function el(id){return document.getElementById(id);}
+function num(v){return (typeof v==="number"&&isFinite(v)&&v!==9999)?v:null;}
+function txt(v){return (v==null||v===""||v==="9999")?"—":v;}
+/* 中央气象台接口用 9999 表示"无有效值"：当天白天时段已过时，day 段的 info/img/temperature 会整段返回 9999。
+   cleanInfo 用于天气描述，cleanTemp 用于温度，过滤后由调用方回退到夜间段或显示 —。 */
+function cleanInfo(v){var s=(v==null)?"":String(v).trim();return (s===""||s==="-"||s==="9999")?"":s;}
+function cleanTemp(v){if(v==null){return null;}var s=String(v).trim();if(s===""||s==="-"){return null;}var n=Number(s);if(!isFinite(n)||n===9999){return null;}return Math.round(n);}
+function hhmm(s){s=String(s||"");var m=s.match(/(\d{2}:\d{2})/);return m?m[1]:"—";}
+function getJSON(url){
+  return fetch(url,{mode:"cors",cache:"no-store"}).then(function(r){
+    if(!r.ok){throw new Error("HTTP "+r.status);}
+    return r.json();
+  });
+}
+var WEEK_ICON=function(t){
+  t=String(t||"");
+  var c=function(f,cx){cx=cx||0;return '<circle cx="'+(24+cx)+'" cy="30" r="11" fill="'+f+'"/><circle cx="'+(39+cx)+'" cy="28" r="13" fill="'+f+'"/><rect x="'+(14+cx)+'" y="30" width="38" height="12" rx="6" fill="'+f+'"/>';};
+  if(t.indexOf("雷")>-1){return '<svg viewBox="0 0 64 64">'+c("#9fb0c6")+'<path d="M31 43l-7.5 15h8.5l-3.5 10 14-16.5h-8.5l4.5-8.5z" fill="#f59e0b"/></svg>';}
+  if(t.indexOf("雪")>-1){return '<svg viewBox="0 0 64 64">'+c("#cbd5e1")+'<g fill="#7dd3fc"><circle cx="20" cy="50" r="3.4"/><circle cx="30" cy="56" r="3.6"/><circle cx="42" cy="50" r="3.4"/><circle cx="26" cy="45" r="2.6"/><circle cx="37" cy="47" r="2.6"/></g></svg>';}
+  if(t.indexOf("雨")>-1){return '<svg viewBox="0 0 64 64">'+c("#aebbcc")+'<g stroke="#38bdf8" stroke-width="3.4" stroke-linecap="round"><line x1="24" y1="47" x2="19" y2="58"/><line x1="34" y1="47" x2="29" y2="58"/><line x1="44" y1="47" x2="39" y2="58"/></g></svg>';}
+  if(t.indexOf("雾")>-1||t.indexOf("霾")>-1||t.indexOf("沙")>-1||t.indexOf("尘")>-1){return '<svg viewBox="0 0 64 64">'+c("#c2cad8")+'<g stroke="#94a3b8" stroke-width="3" stroke-linecap="round"><line x1="14" y1="47" x2="50" y2="47"/><line x1="18" y1="54" x2="54" y2="54"/><line x1="12" y1="61" x2="44" y2="61"/></g></svg>';}
+  if(t.indexOf("阴")>-1){return '<svg viewBox="0 0 64 64"><circle cx="25" cy="25" r="11" fill="#cbd5e1"/><circle cx="39" cy="23" r="13" fill="#cbd5e1"/><rect x="14" y="25" width="38" height="12" rx="6" fill="#cbd5e1"/><circle cx="27" cy="42" r="12" fill="#94a3b8"/><circle cx="42" cy="40" r="13" fill="#94a3b8"/><rect x="15" y="42" width="40" height="12" rx="6" fill="#94a3b8"/></svg>';}
+  if(t.indexOf("多云")>-1){return '<svg viewBox="0 0 64 64"><circle cx="24" cy="21" r="9" fill="#fbbf24"/><g stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round"><line x1="24" y1="5" x2="24" y2="9"/><line x1="24" y1="33" x2="24" y2="37"/><line x1="8" y1="21" x2="12" y2="21"/><line x1="36" y1="21" x2="40" y2="21"/><line x1="13" y1="10" x2="16" y2="13"/><line x1="32" y1="29" x2="35" y2="32"/></g><circle cx="31" cy="39" r="10" fill="#cbd5e1"/><circle cx="43" cy="37" r="12" fill="#cbd5e1"/><rect x="24" y="39" width="30" height="11" rx="5.5" fill="#cbd5e1"/></svg>';}
+  if(t.indexOf("晴")>-1){return '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="13" fill="#fbbf24"/><g stroke="#f59e0b" stroke-width="3.4" stroke-linecap="round"><line x1="32" y1="4" x2="32" y2="13"/><line x1="32" y1="51" x2="32" y2="60"/><line x1="4" y1="32" x2="13" y2="32"/><line x1="51" y1="32" x2="60" y2="32"/><line x1="12" y1="12" x2="18.5" y2="18.5"/><line x1="45.5" y1="45.5" x2="52" y2="52"/><line x1="52" y1="12" x2="45.5" y2="18.5"/><line x1="18.5" y1="45.5" x2="12" y2="52"/></g></svg>';}
+  return '<svg viewBox="0 0 64 64">'+c("#cbd5e1")+'</svg>';
+};
+
+/* ---------------- 数据解析 ---------------- */
+function parseWeather(d,meta){
+  var r=d.real||{},w=r.weather||{},wind=r.wind||{},ss=r.sunriseSunset||{},aq=d.air||{};
+  var detail=(d.predict&&d.predict.detail)||[];
+  var curve=(d.tempchart||[]);
+
+  /* 未来七天：天气状况取预报详情，温度取预报曲线（四舍五入到整数） */
+  var days=[];
+  for(var i=0;i<detail.length&&days.length<7;i++){
+    var it=detail[i]||{},dd=it.day||{},nn=it.night||{};
+    /* 过滤 9999：白天段无效时退回夜间段的天气描述 */
+    var di=cleanInfo(dd.weather&&dd.weather.info),ni=cleanInfo(nn.weather&&nn.weather.info);
+    var info=(di&&ni&&di!==ni)?(di+"转"+ni):(di||ni||"—");
+    /* 按日期在曲线中匹配 */
+    var key=String(it.date||"").replace(/-/g,"/");
+    var cv=null;
+    for(var k=0;k<curve.length;k++){if(curve[k].time===key){cv=curve[k];break;}}
+    var hi=null,lo=null;
+    if(cv){
+      hi=cleanTemp(cv.max_temp);
+      lo=cleanTemp(cv.min_temp);
+    }
+    if(hi==null&&lo==null){
+      hi=cleanTemp(dd.weather&&dd.weather.temperature);
+      lo=cleanTemp(nn.weather&&nn.weather.temperature);
+    }
+    days.push({date:key,info:info,hi:hi,lo:lo});
+  }
+
+  /* 24 小时实况：倒序转时间正序 */
+  var hours=(d.passedchart||[]).slice().sort(function(a,b){return a.time<b.time?-1:1;}).map(function(x){
+    return {label:String(x.time||""),tem:num(x.temperature),hum:num(x.humidity),rain:num(x.rain1h)};
+  });
+
+  var ic=num(w.icomfort);
+  return {
+    name:(meta&&meta.name)||(r.station&&r.station.city)||"—",
+    publish:r.publish_time||"",
+    sunrise:hhmm(ss.sunrise),sunset:hhmm(ss.sunset),
+    windDir:txt(wind.direct),windPower:txt(wind.power),windSpeed:num(wind.speed),
+    temp:num(w.temperature),tempDiff:num(w.temperatureDiff),
+    rain:num(w.rain),humidity:num(w.humidity),feel:num(w.feelst),
+    aqi:num(aq.aqi),aqText:txt(aq.text),aqLevel:num(aq.aq),
+    ic:ic,icText:ic==null?"—":((ICOMFORT[String(ic)]||["—","#64748b"])[0]),
+    days:days,hours:hours
+  };
+}
+
+/* ---------------- 渲染 ---------------- */
+function metric(icon,label,value,sub,accent,small){
+  return '<div class="card">'
+    +'<div class="top"><span class="ic">'+icon+'</span>'+label+'</div>'
+    +'<div class="v'+(small?" sm":"")+'"'+(accent?(' style="color:'+accent+'"'):"")+'>'+value+'</div>'
+    +'<div class="s">'+(sub||"")+'</div></div>';
+}
+/* 温度色温：根据气温冷暖返回 [横幅渐变, 阴影色] */
+function tempTint(t){
+  if(t==null)return ["linear-gradient(135deg,#3f4a5c,#64748b)","rgba(51,65,85,.28)"];
+  if(t<=-10)return ["linear-gradient(135deg,#312e81,#4338ca)","rgba(67,56,202,.30)"];
+  if(t<=0)return ["linear-gradient(135deg,#1e3a8a,#2563eb)","rgba(37,99,235,.30)"];
+  if(t<=12)return ["linear-gradient(135deg,#0369a1,#0284c7)","rgba(2,132,199,.30)"];
+  if(t<=22)return ["linear-gradient(135deg,#047857,#0d9488)","rgba(13,148,136,.30)"];
+  if(t<=32)return ["linear-gradient(135deg,#b45309,#d97706)","rgba(217,119,6,.30)"];
+  return ["linear-gradient(135deg,#b91c1c,#dc2626)","rgba(220,38,38,.30)"];
+}
+function heroTempHTML(nd){
+  var big=(nd.temp!=null)?nd.temp.toFixed(1):"—";
+  var diff;
+  if(nd.tempDiff!=null){
+    diff="较 24 小时前 "+(nd.tempDiff>=0?"升高 ":"下降 ")+Math.abs(nd.tempDiff).toFixed(1)+" ℃";
+  }else{diff="较 24 小时前变温 —";}
+  var feel="体感 "+(nd.feel!=null?nd.feel+" ℃":"—");
+  return '<div>'
+      +'<div class="ht-cap">当前温度</div>'
+      +'<div class="ht-num">'+big+'<span class="ht-u">℃</span></div>'
+      +'</div>'
+      +'<div class="ht-div"></div>'
+      +'<div class="ht-r">'
+      +'<div class="ht-city">'+txt(nd.name)+'</div>'
+      +'<div class="ht-meta">'+feel+'　·　'+diff+'</div>'
+      +'<div class="ht-time">观测时间 '+txt(nd.publish)+'</div>'
+      +'</div>';
+}
+var ICON={
+  sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="14" r="4.2"/><path d="M2.5 20h19M12 3.5v3M9.6 4.1l2.4 2.4 2.4-2.4"/></svg>',
+  wind:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12.5h15a3 3 0 1 1-3 3"/><path d="M3 17h8"/></svg>',
+  rain:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.5 14a4 4 0 0 1 .4-8 5.5 5.5 0 0 1 10.6 1.2A3.4 3.4 0 0 1 17 14z"/><path d="M9 17l-1.2 3M13 17l-1.2 3M17 17l-1.2 3"/></svg>',
+  hum:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3s6.4 7.4 6.4 11.4a6.4 6.4 0 0 1-12.8 0C5.6 10.4 12 3 12 3z"/></svg>',
+  feel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M14 5a2 2 0 0 0-4 0v9.3a4 4 0 1 0 4 0z"/><circle cx="12" cy="17.2" r="1.7" fill="currentColor" stroke="none"/></svg>',
+  air:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="13" r="5"/><path d="M12 8V4.5M9 5.5l3-2 3 2"/><path d="M5 20h14"/></svg>',
+  comfort:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.4 14.6a4.6 4.6 0 0 0 7.2 0"/><circle cx="9.2" cy="9.7" r="1.1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="9.7" r="1.1" fill="currentColor" stroke="none"/></svg>'
+};
+
+function render(nd){
+  el("nowCity").textContent="　"+nd.name;
+  el("meta").innerHTML="观测更新 <b>"+(nd.publish?String(nd.publish).slice(5):"—")+"</b><br/>本机查询 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+
+  var tint=tempTint(nd.temp);
+  var heroEl=el("nowHero");
+  heroEl.innerHTML=heroTempHTML(nd);
+  heroEl.style.background=tint[0];
+  heroEl.style.boxShadow="0 12px 32px "+tint[1];
+
+  var aqc=nd.aqLevel!=null?(AQCOLOR[nd.aqLevel]||"#64748b"):"#64748b";
+  var ico=nd.ic!=null?(ICOMFORT[String(nd.ic)]||["#64748b"])[1]:"#64748b";
+
+  el("nowCards").innerHTML=
+    metric(ICON.sun,"日出 / 日落",nd.sunrise+" / "+nd.sunset,"今日北京时间",null,true)
+   +metric(ICON.wind,"当前风力",nd.windDir+(nd.windPower!=="—"?" "+nd.windPower:""),(nd.windSpeed!=null?("风速 "+nd.windSpeed+" m/s"):"风速 —"),null,true)
+   +metric(ICON.rain,"降水量",(nd.rain!=null?nd.rain+" mm":"—"),"最近 1 小时实况",null,true)
+   +metric(ICON.hum,"相对湿度",(nd.humidity!=null?nd.humidity+" %":"—"),"实况观测",null,true)
+   +metric(ICON.feel,"体感温度",(nd.feel!=null?nd.feel+" ℃":"—"),"实况观测",null,true)
+   +metric(ICON.air,"空气质量",nd.aqText,(nd.aqi!=null?("AQI "+nd.aqi):"AQI —"),aqc,true)
+   +metric(ICON.comfort,"舒适度",nd.icText,(nd.ic!=null?("舒适度指数 "+nd.ic):"指数 —"),ico,true);
+
+  var wk="";
+  for(var i=0;i<nd.days.length;i++){
+    var d=nd.days[i];
+    var dt=new Date(String(d.date).replace(/\//g,"-")+"T00:00:00");
+    var valid=!isNaN(dt.getTime());
+    var wkday=valid?WK[dt.getDay()]:"";
+    var md=valid?((dt.getMonth()+1)+"/"+dt.getDate()):d.date.slice(5);
+    var isToday=valid&&(dt.toDateString()===new Date().toDateString());
+    wk+='<div class="day'+(isToday?" today":"")+'">'
+      +'<div class="dt">'+(isToday?"今天":wkday)+'<span>'+md+'</span></div>'
+      +'<div class="ico">'+WEEK_ICON(d.info)+'</div>'
+      +'<div class="txt">'+d.info+'</div>'
+      +'<div class="t"><span class="hi">'+(d.hi!=null?d.hi+"°":"—")+'</span><i>/</i><span class="lo">'+(d.lo!=null?d.lo+"°":"—")+'</span></div>'
+      +'</div>';
+  }
+  el("weekBox").innerHTML=wk||'<div class="loading">暂无预报数据</div>';
+
+  drawChart(nd.hours);
+}
+
+/* ---------------- Canvas 图表 ---------------- */
+var LAST_HOURS=null;
+var SEL=null;        /* 点击选中的小时序号 */
+var CHART_GEO=null;  /* 图表几何参数，供点击反算与光标绘制 */
+function drawChart(hours){
+  LAST_HOURS=hours;
+  var cv=el("chart");if(!cv)return;
+  var box=cv.parentNode;
+  var W=Math.max(300,Math.floor(box.clientWidth)-28);
+  var H=340;
+  var dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+"px";
+  var g=cv.getContext("2d");
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,W,H);
+  g.font='12px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+
+  if(!hours||!hours.length){
+    g.fillStyle="#94a3b8";g.textAlign="center";
+    g.fillText("暂无 24 小时实况数据",W/2,H/2);return;
+  }
+  var n=hours.length;
+  var padL=44,padR=48,padT=26,padB=48;
+  var pw=W-padL-padR,ph=H-padT-padB;
+
+  var temps=[];for(var i=0;i<n;i++){if(hours[i].tem!=null)temps.push(hours[i].tem);}
+  var tmin=temps.length?Math.min.apply(null,temps):0, tmax=temps.length?Math.max.apply(null,temps):1;
+  if(tmax-tmin<4){var c0=(tmax+tmin)/2;tmin=c0-2;tmax=c0+2;}
+  var padv=(tmax-tmin)*0.18;tmin-=padv;tmax+=padv;
+
+  var rmax=0;for(var j=0;j<n;j++){if(hours[j].rain!=null&&hours[j].rain>rmax)rmax=hours[j].rain;}
+
+  function X(i){return padL+(n<=1?pw/2:pw*i/(n-1));}
+  function YT(v){return padT+ph*(1-(v-tmin)/(tmax-tmin));}
+  function YH(v){return padT+ph*(1-v/100);}
+  function YR(v){return padT+ph-(rmax>0?(v/rmax)*ph*0.42:0);}
+
+  /* 网格 + 左右刻度 */
+  g.strokeStyle="#eef2f7";g.lineWidth=1;
+  g.textAlign="right";g.textBaseline="middle";
+  var ticks=5;
+  for(var t=0;t<=ticks;t++){
+    var y=padT+ph*t/ticks;
+    g.beginPath();g.moveTo(padL,y);g.lineTo(padL+pw,y);g.stroke();
+    var tv=tmax-(tmax-tmin)*t/ticks;
+    g.fillStyle="#94a3b8";g.fillText(Math.round(tv)+"℃",padL-7,y);
+    g.textAlign="left";
+    g.fillText(Math.round(100-100*t/ticks)+"%",padL+pw+7,y);
+    g.textAlign="right";
+  }
+
+  /* 降水柱 */
+  var bw=Math.max(3,Math.floor(pw/n*0.5));
+  g.fillStyle="#bae6fd";
+  for(var k=0;k<n;k++){
+    if(hours[k].rain!=null&&hours[k].rain>0){
+      var bh=padT+ph-YR(hours[k].rain);
+      g.fillRect(X(k)-bw/2,YR(hours[k].rain),bw,bh);
+    }
+  }
+
+  /* 湿度折线 */
+  g.strokeStyle="#0ea5e9";g.lineWidth=2;g.setLineDash([5,4]);
+  g.beginPath();var started=false;
+  for(var m=0;m<n;m++){if(hours[m].hum==null)continue;if(!started){g.moveTo(X(m),YH(hours[m].hum));started=true;}else g.lineTo(X(m),YH(hours[m].hum));}
+  g.stroke();g.setLineDash([]);
+  /* 湿度点 */
+  g.fillStyle="#0ea5e9";
+  for(var q=0;q<n;q++){if(hours[q].hum==null)continue;g.beginPath();g.arc(X(q),YH(hours[q].hum),2.2,0,Math.PI*2);g.fill();}
+
+  /* 温度折线 */
+  g.strokeStyle="#e23c2f";g.lineWidth=2.6;g.lineJoin="round";
+  g.beginPath();var s2=false;
+  for(var p=0;p<n;p++){if(hours[p].tem==null)continue;if(!s2){g.moveTo(X(p),YT(hours[p].tem));s2=true;}else g.lineTo(X(p),YT(hours[p].tem));}
+  g.stroke();
+  /* 温度点 + 数值 */
+  for(var r=0;r<n;r++){
+    if(hours[r].tem==null)continue;
+    g.fillStyle="#fff";g.beginPath();g.arc(X(r),YT(hours[r].tem),3,0,Math.PI*2);g.fill();
+    g.strokeStyle="#e23c2f";g.lineWidth=1.8;g.beginPath();g.arc(X(r),YT(hours[r].tem),3,0,Math.PI*2);g.stroke();
+  }
+  /* 保存几何参数，供点击反算与光标绘制使用 */
+  CHART_GEO={padL:padL,padT:padT,padR:padR,pw:pw,ph:ph,W:W,H:H,n:n,rmax:rmax,X:X,YT:YT,YH:YH};
+
+  /* 点击选中的时刻：高亮点位 + 数值气泡 */
+  drawCursor(g,CHART_GEO);
+
+  /* 时间轴 */
+  g.strokeStyle="#cbd5e1";g.lineWidth=1;
+  g.beginPath();g.moveTo(padL,padT+ph);g.lineTo(padL+pw,padT+ph);g.stroke();
+  g.fillStyle="#64748b";g.textAlign="center";g.textBaseline="top";
+  var step=Math.max(1,Math.round(n/6));
+  for(var v=0;v<n;v+=step){
+    var lb=String(hours[v].label).slice(11,16);
+    g.fillText(lb,X(v),padT+ph+9);
+  }
+  if((n-1)%step!==0){
+    g.textAlign="right";
+    g.fillText(String(hours[n-1].label).slice(11,16),X(n-1),padT+ph+9);
+  }
+}
+window.addEventListener("resize",function(){if(LAST_HOURS)drawChart(LAST_HOURS);});
+
+/* ---------------- 点击数据点查看具体数值 ---------------- */
+function pad2(v){v=String(v);return v.length<2?"0"+v:v;}
+function fmt1(v){return (v==null||!isFinite(v))?"—":(Math.round(v*10)/10).toFixed(1);}
+/* 把接口时间串统一成 “月-日 时:分” */
+function hourText(s){
+  s=String(s||"");
+  var m=s.match(/(?:(\d{4})-)?(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})/);
+  if(m)return pad2(m[2])+"-"+pad2(m[3])+" "+pad2(m[4])+":"+m[5];
+  var m2=s.match(/(\d{1,2}):(\d{2})/);
+  return m2?(pad2(m2[1])+":"+m2[2]):"—";
+}
+function roundRect(g,x,y,w,h,r){
+  g.beginPath();
+  g.moveTo(x+r,y);g.lineTo(x+w-r,y);g.quadraticCurveTo(x+w,y,x+w,y+r);
+  g.lineTo(x+w,y+h-r);g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  g.lineTo(x+r,y+h);g.quadraticCurveTo(x,y+h,x,y+h-r);
+  g.lineTo(x,y+r);g.quadraticCurveTo(x,y,x+r,y);
+  g.closePath();
+}
+function dot(g,x,y,color){
+  g.fillStyle="#fff";g.beginPath();g.arc(x,y,4.8,0,Math.PI*2);g.fill();
+  g.strokeStyle=color;g.lineWidth=2.4;g.beginPath();g.arc(x,y,4.8,0,Math.PI*2);g.stroke();
+}
+function drawCursor(g,geo){
+  if(SEL==null||SEL<0||SEL>=geo.n)return;
+  var h=LAST_HOURS&&LAST_HOURS[SEL];if(!h)return;
+  var x=geo.X(SEL),base=geo.padT+geo.ph;
+  /* 竖直参考线 */
+  g.strokeStyle="rgba(226,60,47,.35)";g.lineWidth=1;g.setLineDash([5,4]);
+  g.beginPath();g.moveTo(x,geo.padT);g.lineTo(x,base);g.stroke();
+  g.setLineDash([]);
+  /* 三个数据点高亮 */
+  if(h.tem!=null)dot(g,x,geo.YT(h.tem),"#e23c2f");
+  if(h.hum!=null)dot(g,x,geo.YH(h.hum),"#0ea5e9");
+  if(h.rain!=null&&geo.rmax>0)dot(g,x,base-(h.rain/geo.rmax)*geo.ph*0.42,"#0284c7");
+  /* 数值气泡 */
+  var rows=[
+    ["#e23c2f","温度 "+fmt1(h.tem)+" ℃"],
+    ["#0284c7","降水 "+fmt1(h.rain)+" mm"],
+    ["#0ea5e9","湿度 "+fmt1(h.hum)+" %"]
+  ];
+  var tw=138,th=30+rows.length*19,ty=geo.padT+6,tx=x+16;
+  if(tx+tw>geo.padL+geo.pw+geo.padR-2)tx=x-16-tw;
+  if(tx<1)tx=1;
+  g.fillStyle="rgba(255,255,255,.97)";
+  roundRect(g,tx,ty,tw,th,10);g.fill();
+  g.strokeStyle="#e2e8f0";g.lineWidth=1;
+  roundRect(g,tx,ty,tw,th,10);g.stroke();
+  /* 指向当前点的引线 */
+  g.strokeStyle="rgba(226,60,47,.45)";g.lineWidth=1;
+  g.beginPath();
+  g.moveTo(x,geo.padT+geo.ph/2);
+  g.lineTo(x<tx?tx:(tx+tw),ty+th/2);
+  g.stroke();
+  g.textAlign="left";g.textBaseline="middle";
+  g.fillStyle="#0f172a";
+  g.font='bold 13px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+  g.fillText(hourText(h.label),tx+12,ty+16);
+  g.font='12px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+  for(var i=0;i<rows.length;i++){
+    var ry=ty+34+i*19;
+    g.fillStyle=rows[i][0];
+    g.beginPath();g.arc(tx+16,ry,3.2,0,Math.PI*2);g.fill();
+    g.fillStyle="#334155";
+    g.fillText(rows[i][1],tx+26,ry);
+  }
+}
+/* 点击（含触摸）命中最近的小时点 */
+function chartPick(clientX){
+  if(!CHART_GEO||!LAST_HOURS||!LAST_HOURS.length)return;
+  var rect=el("chart").getBoundingClientRect();
+  var x=clientX-rect.left,g=CHART_GEO,idx;
+  if(g.n<=1){idx=0;}
+  else{
+    var ratio=(x-g.padL)/g.pw;
+    if(ratio<0)ratio=0;if(ratio>1)ratio=1;
+    idx=Math.round(ratio*(g.n-1));
+  }
+  if(idx<0)idx=0;if(idx>g.n-1)idx=g.n-1;
+  SEL=idx;
+  drawChart(LAST_HOURS);
+}
+el("chart").addEventListener("click",function(e){chartPick(e.clientX);});
+
+/* ---------------- 交互逻辑 ---------------- */
+var state={prov:"ABJ",city:"Wqsps",name:"北京"};
+
+function showErr(msg){
+  var b=el("errBox");
+  if(!msg){b.className="err";b.textContent="";return;}
+  b.textContent=msg;b.className="err show";
+}
+function fillProvinces(){
+  el("provSel").innerHTML=PROVINCES.map(function(p){return '<option value="'+p[0]+'">'+p[1]+"</option>";}).join("");
+}
+function fillQuick(){
+  el("quick").innerHTML=QUICK.map(function(q){return '<button data-code="'+q[1]+'" data-prov="'+q[2]+'" data-name="'+q[0]+'">'+q[0]+"</button>";}).join("");
+}
+function markQuick(){
+  var bs=el("quick").getElementsByTagName("button");
+  for(var i=0;i<bs.length;i++){bs[i].className=(bs[i].getAttribute("data-code")===state.city)?"on":"";}
+}
+
+function loadCity(code,name,provCode){
+  state.city=code;state.name=name||code;
+  if(provCode)state.prov=provCode;
+  markQuick();
+  el("meta").innerHTML="正在获取 "+state.name+" 数据…";
+  return getJSON(API.weather(code)).then(function(j){
+    if(!j||j.code!==0||!j.data||!j.data.real||!j.data.real.weather){
+      throw new Error("接口返回数据为空");
+    }
+    SEL=null;   /* 切换城市时清除选中点 */
+    render(parseWeather(j.data,{name:name}));
+    showErr("");
+  }).catch(function(e){
+    showErr("获取【"+state.name+"】数据失败："+(e&&e.message?e.message:"网络异常")+"。请检查网络后点击“刷新数据”重试。");
+    el("meta").innerHTML="获取失败";
+  });
+}
+
+var PROV_CACHE={};
+function applyProvCities(provCode,list,keepCity){
+  el("citySel").innerHTML=list.map(function(c){return '<option value="'+c.code+'">'+c.city+"</option>";}).join("");
+  var target=(keepCity&&list.some(function(c){return c.code===keepCity;}))?keepCity:list[0].code;
+  el("citySel").value=target;
+  var nm=list.filter(function(c){return c.code===target;})[0];
+  return loadCity(target,nm?nm.city:"",provCode);
+}
+function loadProvince(provCode,keepCity){
+  state.prov=provCode;
+  el("provSel").value=provCode;
+  if(PROV_CACHE[provCode]){return applyProvCities(provCode,PROV_CACHE[provCode],keepCity);}
+  el("citySel").innerHTML='<option>载入中…</option>';
+  return getJSON(API.cities(provCode)).then(function(list){
+    if(!list||!list.length)throw new Error("城市列表为空");
+    PROV_CACHE[provCode]=list;
+    return applyProvCities(provCode,list,keepCity);
+  }).catch(function(e){
+    el("citySel").innerHTML="<option>—</option>";
+    showErr("获取城市列表失败："+(e&&e.message?e.message:"网络异常"));
+  });
+}
+
+/* ---------------- 城市搜索 ---------------- */
+function searchMatch(q){
+  q=String(q||"").trim();
+  if(!q)return [];
+  var head=[],mid=[],i,n=CITY_INDEX.length,item,top=6;
+  for(i=0;i<n;i++){
+    item=CITY_INDEX[i];
+    if(item[0].indexOf(q)===0){head.push(item);if(head.length>=top)break;}
+    else if(item[0].indexOf(q)>-1){mid.push(item);}
+  }
+  return head.concat(mid).slice(0,12);
+}
+function renderSuggest(list,q){
+  var box=el("suggest");
+  if(!q||!q.trim()){box.className="suggest";box.innerHTML="";return;}
+  if(!list.length){
+    box.innerHTML='<div class="empty">未找到匹配城市，请换个关键词试试</div>';
+    box.className="suggest show";return;
+  }
+  var h="";
+  for(var i=0;i<list.length;i++){
+    var p=PROVINCES[list[i][2]]||["","—"];
+    h+='<button data-code="'+list[i][1]+'" data-name="'+list[i][0]+'" data-prov="'+p[0]+'">'
+      +'<span>'+list[i][0]+'</span><span class="pv">'+p[1]+'</span></button>';
+  }
+  box.innerHTML=h;box.className="suggest show";
+}
+function pickCity(code,name,provCode){
+  el("citySearch").value="";
+  renderSuggest([],"");
+  el("citySel").innerHTML='<option>'+name+'</option>';
+  loadProvince(provCode,code);
+}
+el("citySearch").addEventListener("input",function(){
+  renderSuggest(searchMatch(this.value),this.value);
+});
+el("citySearch").addEventListener("keydown",function(e){
+  if(e.key!=="Enter")return;
+  var list=searchMatch(this.value);
+  if(!list.length)return;
+  var p=PROVINCES[list[0][2]]||["","—"];
+  pickCity(list[0][1],list[0][0],p[0]);
+});
+el("suggest").addEventListener("click",function(e){
+  var b=e.target.closest?e.target.closest("button"):null;
+  if(!b)return;
+  pickCity(b.getAttribute("data-code"),b.getAttribute("data-name"),b.getAttribute("data-prov"));
+});
+document.addEventListener("click",function(e){
+  if(!(e.target.closest&&e.target.closest(".searchfield"))){renderSuggest([],"");}
+});
+
+/* 事件绑定 */
+el("provSel").addEventListener("change",function(){
+  var p=this.value;
+  loadProvince(p,null);
+});
+el("citySel").addEventListener("change",function(){
+  var code=this.value;
+  var opt=this.options[this.selectedIndex];
+  loadCity(code,opt?opt.text:"",state.prov);
+});
+el("refreshBtn").addEventListener("click",function(){
+  loadCity(state.city,state.name,state.prov);
+});
+el("quick").addEventListener("click",function(e){
+  var b=e.target.closest?e.target.closest("button"):null;
+  if(!b)return;
+  loadProvince(b.getAttribute("data-prov"),b.getAttribute("data-code"));
+});
+
+/* 初始化 */
+fillProvinces();
+fillQuick();
+loadProvince("ABJ","Wqsps");
+</script>
+</body>
+</html>
